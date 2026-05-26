@@ -1,0 +1,1 @@
+This paper titled "Workshop on OCL and textual modeling: OCL 2012" by Mira Balaban, Jordi Cabot, Martin Gogolla et al. was published in 2012 at OCL@MoDELS. Topics: OCL.

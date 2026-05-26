@@ -1,0 +1,1 @@
+This paper titled "EMF Views: A View Mechanism for Integrating Heterogeneous Models" by Hugo Bruneliere, Jokin García Perez, Manuel Wimmer et al. was published in 2015 at ER.

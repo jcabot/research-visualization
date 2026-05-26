@@ -1,0 +1,1 @@
+This article titled "A Catalogue of Refactorings for Model-to-Model Transformations" by Manuel Wimmer, Salvador Martínez Perez, Frédéric Jouault et al. was published in 2012 at J. Object Technol.. Topics: model transformation.

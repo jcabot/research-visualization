@@ -1,0 +1,1 @@
+This paper presents techniques for transforming OCL constraints to facilitate their analysis and verification. We define a set of transformation rules that simplify complex OCL expressions while preserving their semantics, enabling more efficient automated reasoning about constraint satisfiability.

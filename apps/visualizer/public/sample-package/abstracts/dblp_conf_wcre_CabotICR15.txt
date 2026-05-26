@@ -1,0 +1,1 @@
+This paper titled "Exploring the use of labels to categorize issues in Open-Source Software projects" by Jordi Cabot, Javier Luis Cánovas Izquierdo, Valerio Cosentino et al. was published in 2015 at SANER. Topics: open source.

@@ -1,0 +1,1 @@
+This paper titled "Building BESSER: An Open-Source Low-Code Platform" by Iván Alfonso, Aaron David Conrardy, Armen Sulejmani et al. was published in 2024 at BPMDS/EMMSAD@CAiSE. Topics: low-code, open source.

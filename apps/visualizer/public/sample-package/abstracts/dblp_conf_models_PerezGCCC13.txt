@@ -1,0 +1,1 @@
+This paper titled "Model-Driven Extraction and Analysis of Network Security Policies" by Salvador Martínez Perez, Joaquín García-Alfaro, Frédéric Cuppens et al. was published in 2013 at MoDELS. Topics: model-driven engineering.

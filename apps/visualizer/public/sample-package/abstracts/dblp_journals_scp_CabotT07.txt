@@ -1,0 +1,1 @@
+This article titled "Transformation techniques for OCL constraints" by Jordi Cabot, Ernest Teniente was published in 2007 at Sci. Comput. Program.. Topics: OCL, model transformation, constraints.

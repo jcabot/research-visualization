@@ -1,0 +1,1 @@
+This paper evaluates the suitability of the Hugging Face Hub as a data source for empirical software engineering studies. We analyze the platform's data completeness, reliability, and representativeness, providing guidelines for researchers who wish to conduct empirical studies on machine learning artifacts hosted on the platform.

@@ -1,0 +1,1 @@
+This article titled "A UML/OCL framework for the analysis of graph transformation rules" by Jordi Cabot, Robert Clarisó, Esther Guerra et al. was published in 2010 at Softw. Syst. Model.. Topics: UML, OCL, model transformation.

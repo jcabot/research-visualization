@@ -1,0 +1,1 @@
+This article titled "Towards the Automatic Generation of Conversational Interfaces to Facilitate the Exploration of Tabular Data" by Marcos Gomez, Jordi Cabot, Robert Clarisó was published in 2023 at CoRR.

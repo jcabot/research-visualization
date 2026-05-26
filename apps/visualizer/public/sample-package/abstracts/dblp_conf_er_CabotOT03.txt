@@ -1,0 +1,1 @@
+This paper titled "Entity Types Derived by Symbol-Generating Rules" by Jordi Cabot, Antoni Olivé, Ernest Teniente was published in 2003 at ER.

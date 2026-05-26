@@ -1,0 +1,1 @@
+This paper titled "UMLtoCSP: Una herramienta para la verificación de modelos UML/OCL mediante Constraint Programming" by Jordi Cabot, Robert Clarisó, Patricia de la Fuente et al. was published in 2007 at JISBD. Topics: UML, OCL, constraints.

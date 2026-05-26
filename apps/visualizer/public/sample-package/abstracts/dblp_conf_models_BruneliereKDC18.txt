@@ -1,0 +1,1 @@
+This paper titled "Towards Scalable Model Views on Heterogeneous Model Resources" by Hugo Bruneliere, Florent Marchand de Kerchove, Gwendal Daniel et al. was published in 2018 at MoDELS.

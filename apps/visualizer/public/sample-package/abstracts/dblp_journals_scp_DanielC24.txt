@@ -1,0 +1,1 @@
+This article titled "Applying model-driven engineering to the domain of chatbots: The Xatkit experience" by Gwendal Daniel, Jordi Cabot was published in 2024 at Sci. Comput. Program.. Topics: model-driven engineering, chatbot.

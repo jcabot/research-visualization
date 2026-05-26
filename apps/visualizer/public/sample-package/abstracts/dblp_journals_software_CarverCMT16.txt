@@ -1,0 +1,1 @@
+This article titled "Regression Testing, Spoken Language, Crash-Inducing Commits, UML, and Legal Policy" by Jeffrey C. Carver, Jordi Cabot, Leandro L. Minku et al. was published in 2016 at IEEE Softw.. Topics: UML, testing.

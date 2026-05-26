@@ -1,0 +1,1 @@
+This article titled "Abstraction Engineering" by Nelly Bencomo, Jordi Cabot, Marsha Chechik et al. was published in 2024 at CoRR.

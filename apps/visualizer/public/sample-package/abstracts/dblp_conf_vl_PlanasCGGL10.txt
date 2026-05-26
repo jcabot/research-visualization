@@ -1,0 +1,1 @@
+This paper titled "Lightweight Executability Analysis of Graph Transformation Rules" by Elena Planas, Jordi Cabot, Cristina Gómez 0001 et al. was published in 2010 at VL/HCC. Topics: model transformation.

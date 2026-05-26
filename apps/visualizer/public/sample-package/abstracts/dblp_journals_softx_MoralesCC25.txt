@@ -1,0 +1,1 @@
+This article titled "LangBiTe: An open-source platform to automate bias testing of large language models" by Sergio Morales 0001, Robert Clarisó, Jordi Cabot was published in 2025 at SoftwareX. Topics: open source, large language models, testing, bias.

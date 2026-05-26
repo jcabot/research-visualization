@@ -1,0 +1,1 @@
+This article titled "Xatkit: A Multimodal Low-Code Chatbot Development Framework" by Gwendal Daniel, Jordi Cabot, Laurent Deruelle et al. was published in 2020 at IEEE Access. Topics: low-code, chatbot.

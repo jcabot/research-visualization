@@ -1,0 +1,1 @@
+This paper titled "Synthesis of OCL Pre-conditions for Graph Transformation Rules" by Jordi Cabot, Robert Clarisó, Esther Guerra et al. was published in 2010 at ICMT@TOOLS. Topics: OCL, model transformation.

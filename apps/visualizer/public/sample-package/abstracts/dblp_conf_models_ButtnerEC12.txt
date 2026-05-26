@@ -1,0 +1,1 @@
+This paper titled "On Verifying ATL Transformations Using 'off-the-shelf' SMT Solvers" by Fabian Büttner, Marina Egea, Jordi Cabot was published in 2012 at MoDELS. Topics: model transformation.

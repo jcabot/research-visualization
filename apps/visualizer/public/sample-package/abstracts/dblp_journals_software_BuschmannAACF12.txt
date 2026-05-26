@@ -1,0 +1,1 @@
+This article titled "Architecture Quality Revisited" by Frank Buschmann, David Ameller, Claudia P. Ayala et al. was published in 2012 at IEEE Softw..

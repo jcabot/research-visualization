@@ -1,0 +1,1 @@
+This paper titled "Automatic code generation for cross-platform, multi-device mobile apps: some reflections from an industrial experience" by Eric Umuhoza, Hamza Ed-Douibi, Marco Brambilla 0001 et al. was published in 2015 at MobileDeLi. Topics: code generation.

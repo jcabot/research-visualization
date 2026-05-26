@@ -1,0 +1,1 @@
+This article titled "The MegaM@Rt2 ECSEL project: MegaModelling at Runtime - Scalable model-based framework for continuous development and runtime validation of complex systems" by Wasif Afzal, Hugo Bruneliere, Davide Di Ruscio et al. was published in 2018 at Microprocess. Microsystems.

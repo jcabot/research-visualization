@@ -1,0 +1,1 @@
+This paper titled "From programming to modeling: our experience with a distributed software engineering course" by Jordi Cabot, Francisco Durán 0001, Nathalie Moreno et al. was published in 2008 at ICSE. Topics: software engineering.

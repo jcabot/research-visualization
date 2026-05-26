@@ -1,0 +1,1 @@
+This paper titled "Stepwise Adoption of Continuous Delivery in Model-Driven Engineering" by Jokin García, Jordi Cabot was published in 2018 at DEVOPS. Topics: model-driven engineering.

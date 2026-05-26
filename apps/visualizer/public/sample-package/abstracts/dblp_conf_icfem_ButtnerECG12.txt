@@ -1,0 +1,1 @@
+This paper titled "Verification of ATL Transformations Using Transformation Models and Model Finders" by Fabian Büttner, Marina Egea, Jordi Cabot et al. was published in 2012 at ICFEM. Topics: model transformation, verification.

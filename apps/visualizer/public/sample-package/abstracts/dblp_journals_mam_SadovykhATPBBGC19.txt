@@ -1,0 +1,1 @@
+This article titled "On a tool-supported model-based approach for building architectures and roadmaps: The MegaM@Rt2 project experience" by Andrey Sadovykh, Wasif Afzal, Dragos Truscan et al. was published in 2019 at Microprocess. Microsystems.

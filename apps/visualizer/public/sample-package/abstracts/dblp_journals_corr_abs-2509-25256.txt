@@ -1,0 +1,1 @@
+This article titled "The Sandbox Configurator: A Framework to Support Technical Assessment in AI Regulatory Sandboxes" by Alessio Buscemi, Thibault Simonetto, Daniele Pagani et al. was published in 2025 at CoRR. Topics: artificial intelligence, regulatory compliance.

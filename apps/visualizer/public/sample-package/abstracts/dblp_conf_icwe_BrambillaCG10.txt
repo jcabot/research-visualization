@@ -1,0 +1,1 @@
+This paper titled "Tools for Modeling and Generating Safe Interface Interactions in Web Applications" by Marco Brambilla 0001, Jordi Cabot, Michael Grossniklaus was published in 2010 at ICWE. Topics: web.

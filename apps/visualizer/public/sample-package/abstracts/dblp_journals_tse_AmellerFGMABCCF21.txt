@@ -1,0 +1,1 @@
+This article titled "Dealing with Non-Functional Requirements in Model-Driven Development: A Survey" by David Ameller, Xavier Franch, Cristina Gómez 0001 et al. was published in 2021 at IEEE Trans. Software Eng.. Topics: model-driven engineering.

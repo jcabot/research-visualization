@@ -1,0 +1,1 @@
+This article titled "Feature-based classification of bidirectional transformation approaches" by Soichiro Hidaka, Massimo Tisi, Jordi Cabot et al. was published in 2016 at Softw. Syst. Model.. Topics: model transformation.

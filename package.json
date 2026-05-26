@@ -1,0 +1,24 @@
+{
+  "name": "research-visualization",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @research-vis/admin dev & pnpm --filter @research-vis/visualizer dev",
+    "dev:admin": "pnpm --filter @research-vis/admin dev",
+    "dev:visualizer": "pnpm --filter @research-vis/visualizer dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^28.0.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "jsdom": "^29.1.1",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.4",
+    "vitest": "^4.0.14"
+  }
+}

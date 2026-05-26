@@ -1,0 +1,1 @@
+This article titled "How are UML class diagrams built in practice? A usability study of two UML tools: Magicdraw and Papyrus" by Elena Planas, Jordi Cabot was published in 2020 at Comput. Stand. Interfaces. Topics: UML.

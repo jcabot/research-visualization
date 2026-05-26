@@ -1,0 +1,1 @@
+This article titled "Towards the interoperability of low-code platforms" by Iván Alfonso, Aaron David Conrardy, Jordi Cabot was published in 2024 at CoRR. Topics: low-code.

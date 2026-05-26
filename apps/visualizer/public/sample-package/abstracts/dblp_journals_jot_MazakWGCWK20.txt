@@ -1,0 +1,1 @@
+This article titled "Temporal Models on Time Series Databases" by Alexandra Mazak, Sabine Wolny, Abel Gómez 0001 et al. was published in 2020 at J. Object Technol..

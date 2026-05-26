@@ -1,0 +1,1 @@
+This paper titled "Static Analysis of Model Transformations for Effective Test Generation" by Jean-Marie Mottu, Sagar Sen, Massimo Tisi et al. was published in 2012 at ISSRE. Topics: model transformation.

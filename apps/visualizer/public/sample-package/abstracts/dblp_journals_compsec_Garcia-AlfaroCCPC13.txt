@@ -1,0 +1,1 @@
+This article titled "Management of stateful firewall misconfiguration" by Joaquín García-Alfaro, Frédéric Cuppens, Nora Cuppens-Boulahia et al. was published in 2013 at Comput. Secur..

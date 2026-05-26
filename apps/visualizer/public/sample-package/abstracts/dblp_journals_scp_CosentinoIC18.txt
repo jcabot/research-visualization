@@ -1,0 +1,1 @@
+This article titled "Gitana: A software project inspector" by Valerio Cosentino, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2018 at Sci. Comput. Program..

@@ -1,0 +1,1 @@
+This paper titled "WAPIml: Towards a Modeling Infrastructure for Web APIs" by Hamza Ed-Douibi, Javier Luis Cánovas Izquierdo, Francis Bordeleau et al. was published in 2019 at MoDELS (Companion). Topics: web.

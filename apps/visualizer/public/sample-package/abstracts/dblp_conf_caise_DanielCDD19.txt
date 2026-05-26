@@ -1,0 +1,1 @@
+This paper titled "Multi-platform Chatbot Modeling and Deployment with the Jarvis Framework" by Gwendal Daniel, Jordi Cabot, Laurent Deruelle et al. was published in 2019 at CAiSE. Topics: chatbot.

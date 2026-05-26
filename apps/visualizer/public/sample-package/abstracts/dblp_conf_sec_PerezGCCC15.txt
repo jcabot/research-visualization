@@ -1,0 +1,1 @@
+This paper titled "Model-Driven Integration and Analysis of Access-control Policies in Multi-layer Information Systems" by Salvador Martínez Perez, Joaquín García-Alfaro, Frédéric Cuppens et al. was published in 2015 at SEC. Topics: model-driven engineering.

@@ -1,0 +1,1 @@
+This paper titled "A Model-Based Chatbot Generation Approach to Converse with Open Data Sources" by Hamza Ed-Douibi, Javier Luis Cánovas Izquierdo, Gwendal Daniel et al. was published in 2021 at ICWE. Topics: chatbot.

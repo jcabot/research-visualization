@@ -1,0 +1,1 @@
+This paper titled "Cognifying Model-Driven Software Engineering" by Jordi Cabot, Robert Clarisó, Marco Brambilla 0001 et al. was published in 2017 at STAF Workshops. Topics: model-driven engineering, software engineering.

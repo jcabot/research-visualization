@@ -1,0 +1,1 @@
+This article titled "The Present and Future of Bots in Software Engineering" by Emad Shihab, Stefan Wagner 0001, Marco Aurélio Gerosa et al. was published in 2022 at CoRR. Topics: bots, software engineering.

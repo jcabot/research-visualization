@@ -1,0 +1,1 @@
+This paper titled "Scalable Queries and Model Transformations with the Mogwaï Tool" by Gwendal Daniel, Gerson Sunyé, Jordi Cabot was published in 2018 at ICMT. Topics: model transformation.

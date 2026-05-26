@@ -1,0 +1,1 @@
+This paper titled "A Tool for Debugging Unsatisfiable Integrity Constraints in UML/OCL Class Diagrams" by Juan Antonio Gómez-Gutiérrez, Robert Clarisó, Jordi Cabot was published in 2022 at BPMDS/EMMSAD@CAiSE. Topics: UML, OCL, constraints, integrity constraints.

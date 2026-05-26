@@ -1,0 +1,1 @@
+This paper titled "Gitana: A SQL-Based Git Repository Inspector" by Valerio Cosentino, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2015 at ER.

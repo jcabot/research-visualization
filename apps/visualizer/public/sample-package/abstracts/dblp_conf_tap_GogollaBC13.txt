@@ -1,0 +1,1 @@
+This paper titled "Initiating a Benchmark for UML and OCL Analysis Tools" by Martin Gogolla, Fabian Büttner, Jordi Cabot was published in 2013 at TAP@STAF. Topics: UML, OCL.

@@ -1,0 +1,1 @@
+This article titled "GitHub, Technical Debt, Code Formatting, and More" by Jeffrey C. Carver, Jordi Cabot, Rafael Capilla et al. was published in 2017 at IEEE Softw.. Topics: GitHub.

@@ -1,0 +1,1 @@
+This paper titled "An Adapter-Based Approach to Co-evolve Generated SQL in Model-to-Text Transformations" by Jokin García, Oscar Díaz 0001, Jordi Cabot was published in 2014 at CAiSE. Topics: model transformation.

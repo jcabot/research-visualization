@@ -1,0 +1,1 @@
+This paper titled "MoScript: A DSL for Querying and Manipulating Model Repositories" by Wolfgang Kling, Frédéric Jouault, Dennis Wagelaar et al. was published in 2011 at SLE. Topics: domain-specific language.

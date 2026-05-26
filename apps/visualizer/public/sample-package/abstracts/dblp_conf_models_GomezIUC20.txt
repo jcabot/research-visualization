@@ -1,0 +1,1 @@
+This paper titled "A model-based approach for developing event-driven architectures with AsyncAPI" by Abel Gómez 0001, Markel Iglesias-Urkia, Aitor Urbieta et al. was published in 2020 at MoDELS.

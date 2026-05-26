@@ -1,0 +1,1 @@
+This paper titled "GiLA: GitHub label analyzer" by Javier Luis Cánovas Izquierdo, Valerio Cosentino, Belen Rolandi et al. was published in 2015 at SANER. Topics: GitHub.

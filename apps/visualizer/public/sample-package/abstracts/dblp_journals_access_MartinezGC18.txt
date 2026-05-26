@@ -1,0 +1,1 @@
+This article titled "On Watermarking for Collaborative Model-Driven Engineering" by Salvador Martínez 0001, Sebastien Gerard, Jordi Cabot was published in 2018 at IEEE Access. Topics: model-driven engineering.

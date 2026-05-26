@@ -1,0 +1,1 @@
+This paper titled "Position: Near to Mid-term Risks and Opportunities of Open-Source Generative AI" by Francisco Eiras, Aleksandar Petrov, Bertie Vidgen et al. was published in 2024 at ICML. Topics: open source, artificial intelligence.

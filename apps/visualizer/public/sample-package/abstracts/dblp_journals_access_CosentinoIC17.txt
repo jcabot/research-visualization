@@ -1,0 +1,1 @@
+This article titled "A Systematic Mapping Study of Software Development With GitHub" by Valerio Cosentino, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2017 at IEEE Access. Topics: GitHub, mapping study.

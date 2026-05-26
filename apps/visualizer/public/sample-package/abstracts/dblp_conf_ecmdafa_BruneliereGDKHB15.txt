@@ -1,0 +1,1 @@
+This paper titled "On Lightweight Metamodel Extension to Support Modeling Tools Agility" by Hugo Bruneliere, Jokin García, Philippe Desfray et al. was published in 2015 at ECMFA. Topics: metamodel.

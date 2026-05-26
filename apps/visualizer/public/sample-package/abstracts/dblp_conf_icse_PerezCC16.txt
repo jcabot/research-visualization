@@ -1,0 +1,1 @@
+This paper titled "Model-based analysis of Java EE web security configurations" by Salvador Martínez Perez, Valerio Cosentino, Jordi Cabot was published in 2016 at MiSE@ICSE. Topics: web.

@@ -1,0 +1,1 @@
+This article titled "Managing Design-time Uncertainty in OCL Expressions" by Robert Clarisó, Lola Burgueño, Jordi Cabot was published in 2022 at J. Object Technol.. Topics: OCL.

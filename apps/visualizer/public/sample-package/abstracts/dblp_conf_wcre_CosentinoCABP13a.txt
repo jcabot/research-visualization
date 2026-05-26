@@ -1,0 +1,1 @@
+This paper titled "Extracting business rules from COBOL: A model-based tool" by Valerio Cosentino, Jordi Cabot, Patrick Albert et al. was published in 2013 at WCRE.

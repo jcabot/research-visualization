@@ -1,0 +1,1 @@
+This article titled "Enabling Content Management Systems as an Information Source in Model-driven Projects" by Joan Giner-Miguelez, Abel Gómez 0001, Jordi Cabot was published in 2025 at CoRR. Topics: model-driven engineering.

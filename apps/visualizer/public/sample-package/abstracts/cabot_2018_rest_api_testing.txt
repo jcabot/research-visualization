@@ -1,0 +1,1 @@
+We propose a specification-based approach for automatically generating test cases for REST APIs. Our method leverages OpenAPI specifications to derive test inputs, expected outputs, and test oracles, reducing the manual effort required for API testing.

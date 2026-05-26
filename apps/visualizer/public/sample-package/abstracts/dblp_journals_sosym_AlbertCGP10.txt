@@ -1,0 +1,1 @@
+This article titled "Automatic generation of basic behavior schemas from UML class diagrams" by Manoli Albert, Jordi Cabot, Cristina Gómez 0001 et al. was published in 2010 at Softw. Syst. Model.. Topics: UML.

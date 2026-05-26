@@ -1,0 +1,1 @@
+This paper titled "Desarrollo de Software Dirigido por Modelos (DSDM, 7ª ed.)" by Orlando Avila-García, Jordi Cabot, Javier Muñoz 0003 et al. was published in 2010 at JISBD.

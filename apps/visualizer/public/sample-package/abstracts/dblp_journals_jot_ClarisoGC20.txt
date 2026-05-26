@@ -1,0 +1,1 @@
+This article titled "Incremental Verification of UML/OCL Models" by Robert Clarisó, Carlos A. González, Jordi Cabot was published in 2020 at J. Object Technol.. Topics: UML, OCL, verification.

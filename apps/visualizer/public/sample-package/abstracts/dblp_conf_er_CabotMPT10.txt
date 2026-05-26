@@ -1,0 +1,1 @@
+This paper titled "Specifying Aggregation Functions in Multidimensional Models with OCL" by Jordi Cabot, Jose-Norberto Mazón, Jesús Pardillo et al. was published in 2010 at ER. Topics: OCL.

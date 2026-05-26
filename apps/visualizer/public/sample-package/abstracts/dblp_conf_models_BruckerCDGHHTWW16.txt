@@ -1,0 +1,1 @@
+This paper titled "Recent Developments in OCL and Textual Modelling" by Achim D. Brucker, Jordi Cabot, Gwendal Daniel et al. was published in 2016 at OCL@MoDELS. Topics: OCL.

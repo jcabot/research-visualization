@@ -1,0 +1,1 @@
+This paper titled "Automatic Generation of Security Compliant (Virtual) Model Views" by Salvador Martínez 0001, Alexis Fouche, Sébastien Gérard et al. was published in 2018 at ER.

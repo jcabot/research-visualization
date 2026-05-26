@@ -1,0 +1,1 @@
+This paper titled "Fixing Defects in Integrity Constraints via Constraint Mutation" by Robert Clarisó, Jordi Cabot was published in 2018 at QUATIC. Topics: constraints, integrity constraints.

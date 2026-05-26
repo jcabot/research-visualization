@@ -1,0 +1,1 @@
+This work titled "MDE 2.0 : Pragmatical formal model verification and other challenges" by Jordi Cabot was published in 2012. Topics: model-driven engineering, verification.

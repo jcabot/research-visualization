@@ -1,0 +1,1 @@
+We propose an incremental approach for checking integrity constraints expressed in OCL over UML conceptual schemas. Our method efficiently verifies that changes to the system state preserve all defined constraints, avoiding the need for complete re-evaluation after each modification.

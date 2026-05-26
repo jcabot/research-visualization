@@ -1,0 +1,1 @@
+We propose the Software Diversity Card, a structured framework for reporting and assessing diversity in software projects. The framework covers multiple dimensions of diversity including gender, geographic origin, experience level, and organizational affiliation, providing actionable metrics for open source communities.

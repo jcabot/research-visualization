@@ -1,0 +1,1 @@
+This preprint introduces the concept of vibe-driven model-based engineering, where natural language prompts and AI assistants replace traditional modeling tools. We discuss how this paradigm shift challenges fundamental assumptions about precision, formality, and reproducibility in model-based approaches.

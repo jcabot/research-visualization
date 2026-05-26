@@ -1,0 +1,1 @@
+This paper titled "Enabling Performance Modeling for the Masses: Initial Experiences" by Abel Gómez 0001, Connie U. Smith, Amy C. Spellmann et al. was published in 2018 at SAM.

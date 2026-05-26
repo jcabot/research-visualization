@@ -1,0 +1,1 @@
+We propose ModelFed, a federated protocol enabling collaborative modeling across heterogeneous platforms. ModelFed allows modelers using different tools to contribute to shared models without requiring platform lock-in, supporting distributed teams in model-driven engineering projects.

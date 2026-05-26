@@ -1,0 +1,1 @@
+We propose an invariant-based method for analyzing declarative model-to-model transformations. By expressing transformation semantics as OCL invariants, we enable the use of existing model verification tools to check properties such as correctness and termination of transformations.

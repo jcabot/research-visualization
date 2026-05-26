@@ -1,0 +1,1 @@
+This paper titled "MDE Support for Enterprise Architecture in an Industrial Context: the TEAP Framework Experience" by Hugo Bruneliere, Jordi Cabot, Stéphane Drapeau et al. was published in 2013 at GEMOC+AMINO@MoDELS. Topics: model-driven engineering.

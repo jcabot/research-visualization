@@ -1,0 +1,1 @@
+This paper titled "MELO 2011 - 1st Workshop on Model-Driven Engineering, Logic and Optimization" by Jordi Cabot, Patrick Albert, Grégoire Dupé et al. was published in 2011 at ECMFA. Topics: model-driven engineering.

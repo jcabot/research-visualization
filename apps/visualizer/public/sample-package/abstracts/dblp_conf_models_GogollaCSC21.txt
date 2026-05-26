@@ -1,0 +1,1 @@
+This paper titled "Towards Facilitating the Exploration of Informal Concepts in Formal Modeling Tools" by Martin Gogolla, Robert Clarisó, Bran Selic et al. was published in 2021 at MoDELS (Companion).

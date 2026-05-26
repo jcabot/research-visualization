@@ -1,0 +1,1 @@
+This article titled "Evaluating the Quality of Software Models using Light-weight Formal Methods" by Jordi Cabot, Robert Clarisó was published in 2014 at ERCIM News. Topics: software modeling.

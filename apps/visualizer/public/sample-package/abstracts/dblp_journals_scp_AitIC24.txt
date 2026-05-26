@@ -1,0 +1,1 @@
+This article titled "HFCommunity: An extraction process and relational database to analyze Hugging Face Hub data" by Adem Ait, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2024 at Sci. Comput. Program.. Topics: Hugging Face.

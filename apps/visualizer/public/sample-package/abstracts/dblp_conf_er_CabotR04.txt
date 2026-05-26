@@ -1,0 +1,1 @@
+This paper titled "Roles as Entity Types: A Conceptual Modelling Pattern" by Jordi Cabot, Ruth Raventós was published in 2004 at ER.

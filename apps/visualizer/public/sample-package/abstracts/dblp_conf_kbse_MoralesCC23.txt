@@ -1,0 +1,1 @@
+This paper titled "Automating Bias Testing of LLMs" by Sergio Morales 0001, Robert Clarisó, Jordi Cabot was published in 2023 at ASE. Topics: testing, bias.

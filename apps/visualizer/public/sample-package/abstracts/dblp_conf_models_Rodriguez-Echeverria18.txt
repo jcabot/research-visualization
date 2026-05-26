@@ -1,0 +1,1 @@
+This paper titled "Towards a Language Server Protocol Infrastructure for Graphical Modeling" by Roberto Rodríguez-Echeverría, Javier Luis Cánovas Izquierdo, Manuel Wimmer et al. was published in 2018 at MoDELS.

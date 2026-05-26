@@ -1,0 +1,1 @@
+This paper titled "A Survey-driven Feature Model for Software Traceability Approaches" by Edouard R. Batot, Sébastien Gérard, Jordi Cabot was published in 2022 at FASE.

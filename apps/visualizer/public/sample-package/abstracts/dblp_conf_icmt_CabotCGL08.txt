@@ -1,0 +1,1 @@
+This paper titled "Analysing Graph Transformation Rules through OCL" by Jordi Cabot, Robert Clarisó, Esther Guerra et al. was published in 2008 at ICMT@TOOLS. Topics: OCL, model transformation.

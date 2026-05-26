@@ -1,0 +1,1 @@
+This article titled "Gamifying model-based engineering: The PapyGame tool" by Antonio Bucchiarone, Maxime Savary-Leblanc, Xavier Le Pallec et al. was published in 2023 at Sci. Comput. Program..

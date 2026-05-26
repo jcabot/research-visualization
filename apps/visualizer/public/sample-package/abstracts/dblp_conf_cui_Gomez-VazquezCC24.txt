@@ -1,0 +1,1 @@
+This paper titled "Automatic Generation of Conversational Interfaces for Tabular Data Analysis" by Marcos Gomez-Vazquez, Jordi Cabot, Robert Clarisó was published in 2024 at CUI.

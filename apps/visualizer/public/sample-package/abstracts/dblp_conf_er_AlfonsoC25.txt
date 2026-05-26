@@ -1,0 +1,1 @@
+This paper titled "ModelFed: A Federated Protocol for Collaborative Cross-Platform Modeling" by Iván Alfonso, Jordi Cabot was published in 2025 at ER. Topics: federated learning.

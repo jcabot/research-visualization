@@ -1,0 +1,1 @@
+This article titled "Backwards reasoning for model transformations: Method and applications" by Robert Clarisó, Jordi Cabot, Esther Guerra et al. was published in 2016 at J. Syst. Softw.. Topics: model transformation.

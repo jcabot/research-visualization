@@ -1,0 +1,1 @@
+This paper titled "A SWOT Analysis of the Object Constraint Language" by Jordi Cabot, Daniel Calegari, Robert Clarisó et al. was published in 2021 at STAF Workshops. Topics: constraints.

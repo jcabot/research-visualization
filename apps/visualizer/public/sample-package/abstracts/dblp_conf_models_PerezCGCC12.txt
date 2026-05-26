@@ -1,0 +1,1 @@
+This paper titled "A model-driven approach for the extraction of network access-control policies" by Salvador Martínez Perez, Jordi Cabot, Joaquín García-Alfaro et al. was published in 2012 at MDsec@MoDELS. Topics: model-driven engineering.

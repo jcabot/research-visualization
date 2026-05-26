@@ -1,0 +1,1 @@
+We present an empirical analysis of non-coding roles in open source software development. By mining GitHub repositories, we identify and characterize contributions beyond code such as documentation, issue management, community building, and project governance, revealing their significant impact on project success.

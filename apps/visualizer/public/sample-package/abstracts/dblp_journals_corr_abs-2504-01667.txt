@@ -1,0 +1,1 @@
+This article titled "Testing Low-Resource Language Support in LLMs Using Language Proficiency Exams: the Case of Luxembourgish" by Cedric Lothritz, Jordi Cabot was published in 2025 at CoRR. Topics: testing, Luxembourgish.

@@ -1,0 +1,1 @@
+This paper titled "An Empirical Study on the Maturity of the Eclipse Modeling Ecosystem" by Javier Luis Cánovas Izquierdo, Valerio Cosentino, Jordi Cabot was published in 2017 at MoDELS. Topics: empirical study.

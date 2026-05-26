@@ -1,0 +1,1 @@
+This article titled "Smart Bound Selection for the Verification of UML/OCL Class Diagrams" by Robert Clarisó, Carlos A. González, Jordi Cabot was published in 2019 at IEEE Trans. Software Eng.. Topics: UML, OCL, verification.

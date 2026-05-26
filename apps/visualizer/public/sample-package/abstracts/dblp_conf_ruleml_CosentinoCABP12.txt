@@ -1,0 +1,1 @@
+This paper titled "A Model Driven Reverse Engineering Framework for Extracting Business Rules Out of a Java Application" by Valerio Cosentino, Jordi Cabot, Patrick Albert et al. was published in 2012 at RuleML. Topics: model-driven engineering.

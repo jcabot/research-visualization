@@ -1,0 +1,1 @@
+This paper titled "Automatic Integrity Constraint Evolution due to Model Subtract Operations" by Jordi Cabot, Jordi Conesa was published in 2004 at ER (Workshops). Topics: constraints, integrity constraints.

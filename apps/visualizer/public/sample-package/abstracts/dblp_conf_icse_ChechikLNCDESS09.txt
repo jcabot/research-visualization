@@ -1,0 +1,1 @@
+This paper titled "Relationship-based change propagation: A case study" by Marsha Chechik, Winnie Lai, Shiva Nejati 0001 et al. was published in 2009 at MiSE@ICSE.

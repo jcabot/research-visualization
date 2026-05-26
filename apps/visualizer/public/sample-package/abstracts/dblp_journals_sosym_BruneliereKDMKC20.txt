@@ -1,0 +1,1 @@
+This article titled "Scalable model views over heterogeneous modeling technologies and resources" by Hugo Bruneliere, Florent Marchand de Kerchove, Gwendal Daniel et al. was published in 2020 at Softw. Syst. Model..

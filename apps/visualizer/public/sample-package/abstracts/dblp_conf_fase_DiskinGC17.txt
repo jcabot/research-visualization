@@ -1,0 +1,1 @@
+This paper titled "Traceability Mappings as a Fundamental Instrument in Model Transformations" by Zinovy Diskin, Abel Gómez 0001, Jordi Cabot was published in 2017 at FASE. Topics: model transformation.

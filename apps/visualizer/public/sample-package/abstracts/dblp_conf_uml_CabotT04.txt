@@ -1,0 +1,1 @@
+This paper titled "Determining the Structural Events That May Violate an Integrity Constraint" by Jordi Cabot, Ernest Teniente was published in 2004 at UML. Topics: constraints, integrity constraints.

@@ -1,0 +1,1 @@
+This article titled "On the Creation of Representative Samples of Software Repositories" by June Gorostidi, Adem Ait, Jordi Cabot et al. was published in 2024 at CoRR.

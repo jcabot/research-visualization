@@ -1,0 +1,1 @@
+This article titled "JSONDiscoverer: Visualizing the schema lurking behind JSON documents" by Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2016 at Knowl. Based Syst.. Topics: JSON, schema.

@@ -1,0 +1,1 @@
+This paper presents CLERK, a system that leverages large language models as expert companions for modeling regulatory knowledge. CLERK assists domain experts in extracting, structuring, and validating regulatory requirements into formal conceptual models, bridging the gap between natural language regulations and their computational representation.

@@ -1,0 +1,1 @@
+This book provides a comprehensive introduction to model-driven software engineering (MDSE) in practice. Covering metamodeling, model transformations, and code generation, it serves as both a textbook and a practical guide for software engineers adopting MDSE methodologies.

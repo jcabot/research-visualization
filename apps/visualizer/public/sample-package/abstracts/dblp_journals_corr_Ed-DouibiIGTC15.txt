@@ -1,0 +1,1 @@
+This article titled "EMF-REST: Generation of RESTful APIs from Models" by Hamza Ed-Douibi, Javier Luis Cánovas Izquierdo, Abel Gómez 0001 et al. was published in 2015 at CoRR. Topics: REST API.

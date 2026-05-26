@@ -1,0 +1,1 @@
+A visual analytics method for exploring publication collections and research dependencies.

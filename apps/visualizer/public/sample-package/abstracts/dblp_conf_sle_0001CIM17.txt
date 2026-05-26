@@ -1,0 +1,1 @@
+This paper titled "Better call the crowd: using crowdsourcing to shape the notation of domain-specific languages" by Marco Brambilla 0001, Jordi Cabot, Javier Luis Cánovas Izquierdo et al. was published in 2017 at SLE. Topics: domain-specific language, crowdsourcing.

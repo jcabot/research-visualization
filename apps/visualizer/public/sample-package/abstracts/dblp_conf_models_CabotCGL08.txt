@@ -1,0 +1,1 @@
+This paper titled "An Invariant-Based Method for the Analysis of Declarative Model-to-Model Transformations" by Jordi Cabot, Robert Clarisó, Esther Guerra et al. was published in 2008 at MoDELS. Topics: model transformation.

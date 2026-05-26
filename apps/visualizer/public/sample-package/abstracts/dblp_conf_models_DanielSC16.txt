@@ -1,0 +1,1 @@
+This paper titled "PrefetchML: a framework for prefetching and caching models" by Gwendal Daniel, Gerson Sunyé, Jordi Cabot was published in 2016 at MoDELS.

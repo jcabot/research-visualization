@@ -1,0 +1,1 @@
+This paper titled "Map-Based Transparent Persistence for Very Large Models" by Abel Gómez 0001, Massimo Tisi, Gerson Sunyé et al. was published in 2015 at FASE.

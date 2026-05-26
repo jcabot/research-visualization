@@ -1,0 +1,1 @@
+This paper titled "Model-driven development of OData services: An application to relational databases" by Hamza Ed-Douibi, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2018 at RCIS. Topics: model-driven engineering.

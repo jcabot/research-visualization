@@ -1,0 +1,1 @@
+This paper titled "Towards Reliable LLM-based Exam Generation Lessons Learned and Open Challenges in an Industrial Project" by Renzo Degiovanni, Jordi Cabot was published in 2025 at ASE. Topics: large language models, education.

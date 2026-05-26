@@ -1,0 +1,1 @@
+This paper titled "Testing challenges for NLP-intensive bots" by Jordi Cabot, Loli Burgueño, Robert Clarisó et al. was published in 2021 at BotSE@ICSE. Topics: bots, NLP, testing.

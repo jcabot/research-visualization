@@ -1,0 +1,1 @@
+This paper titled "Automatic Generation of Workflow-Extended Domain Models" by Marco Brambilla 0001, Jordi Cabot, Sara Comai was published in 2007 at MoDELS.

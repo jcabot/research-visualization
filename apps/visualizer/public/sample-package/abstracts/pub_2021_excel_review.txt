@@ -1,0 +1,1 @@
+A review loop that combines generated metadata with researcher-owned spreadsheet correction.

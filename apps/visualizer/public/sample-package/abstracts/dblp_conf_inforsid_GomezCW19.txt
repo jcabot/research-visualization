@@ -1,0 +1,1 @@
+This paper titled "TemporalEMF: A Temporal MetamodelingFramework - Extended Abstract" by Abel Gómez 0001, Jordi Cabot, Manuel Wimmer was published in 2019 at INFORSID. Topics: metamodel.

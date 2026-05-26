@@ -1,0 +1,1 @@
+This paper titled "Xatkit: A model-based chatbot development framework - Extended Abstract" by Gwendal Daniel, Jordi Cabot, Laurent Deruelle et al. was published in 2020 at INFORSID. Topics: chatbot.

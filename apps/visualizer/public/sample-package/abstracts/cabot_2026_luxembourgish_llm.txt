@@ -1,0 +1,1 @@
+We evaluate the support of large language models for low-resource languages by using official language proficiency exams. Taking Luxembourgish as a case study, we test multiple LLMs on standardized exam questions and analyze their performance across different linguistic competencies.

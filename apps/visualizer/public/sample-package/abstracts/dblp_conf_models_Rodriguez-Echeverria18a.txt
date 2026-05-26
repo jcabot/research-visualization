@@ -1,0 +1,1 @@
+This paper titled "An LSP infrastructure to build EMF language servers for web-deployable model editors" by Roberto Rodríguez-Echeverría, Javier Luis Cánovas Izquierdo, Manuel Wimmer et al. was published in 2018 at MoDELS (Workshops). Topics: web.

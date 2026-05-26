@@ -1,0 +1,1 @@
+This article titled "Towards Automated Governance: A DSL for Human-Agent Collaboration in Software Projects" by Adem Ait, Gwendal Jouneaux, Javier Luis Cánovas Izquierdo et al. was published in 2025 at CoRR. Topics: domain-specific language.

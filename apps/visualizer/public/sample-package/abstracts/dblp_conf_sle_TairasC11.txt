@@ -1,0 +1,1 @@
+This paper titled "Cloning in DSLs: Experiments with OCL" by Robert Tairas, Jordi Cabot was published in 2011 at SLE. Topics: OCL.

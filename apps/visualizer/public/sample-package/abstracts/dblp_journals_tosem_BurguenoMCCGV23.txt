@@ -1,0 +1,1 @@
+This article titled "Dealing with Belief Uncertainty in Domain Models" by Lola Burgueño, Paula Muñoz 0001, Robert Clarisó et al. was published in 2023 at ACM Trans. Softw. Eng. Methodol..

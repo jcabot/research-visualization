@@ -1,0 +1,1 @@
+This article titled "Advanced prefetching and caching of models with PrefetchML" by Gwendal Daniel, Gerson Sunyé, Jordi Cabot was published in 2019 at Softw. Syst. Model..

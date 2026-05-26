@@ -1,0 +1,1 @@
+This paper titled "Workshop in OCL and Textual Modelling - Report on Recent Trends and Panel Discussions" by Robert Bill, Achim D. Brucker, Jordi Cabot et al. was published in 2017 at STAF Workshops. Topics: OCL.

@@ -1,0 +1,1 @@
+This paper titled "From UML Profiles to EMF Profiles and Beyond" by Philip Langer, Konrad Wieland, Manuel Wimmer et al. was published in 2011 at TOOLS (49). Topics: UML.

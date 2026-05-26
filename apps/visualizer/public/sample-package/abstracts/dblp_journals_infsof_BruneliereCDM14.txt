@@ -1,0 +1,1 @@
+This article titled "MoDisco: A model driven reverse engineering framework" by Hugo Bruneliere, Jordi Cabot, Grégoire Dupé et al. was published in 2014 at Inf. Softw. Technol.. Topics: model-driven engineering.

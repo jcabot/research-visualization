@@ -1,0 +1,1 @@
+This paper titled "Modelling Safe Interface Interactions in Web Applications" by Marco Brambilla 0001, Jordi Cabot, Michael Grossniklaus was published in 2009 at ER. Topics: web.

@@ -1,0 +1,1 @@
+We introduce HFCommunity, a tool for analyzing the Hugging Face Hub community. HFCommunity extracts and stores metadata about models, datasets, and users from the platform, enabling empirical studies on the machine learning community's practices and collaboration patterns.

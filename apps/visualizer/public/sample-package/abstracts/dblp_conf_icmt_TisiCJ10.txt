@@ -1,0 +1,1 @@
+This paper titled "Improving Higher-Order Transformations Support in ATL" by Massimo Tisi, Jordi Cabot, Frédéric Jouault was published in 2010 at ICMT@TOOLS. Topics: model transformation.

@@ -1,0 +1,1 @@
+This paper titled "Translating Target to Source Constraints in Model-to-Model Transformations" by Jesús Sánchez Cuadrado, Esther Guerra, Juan de Lara et al. was published in 2017 at MoDELS. Topics: model transformation, constraints.

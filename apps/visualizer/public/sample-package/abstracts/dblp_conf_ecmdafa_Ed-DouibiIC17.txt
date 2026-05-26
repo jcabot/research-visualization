@@ -1,0 +1,1 @@
+This paper titled "Example-Driven Web API Specification Discovery" by Hamza Ed-Douibi, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2017 at ECMFA. Topics: web, API.

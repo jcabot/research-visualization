@@ -1,0 +1,1 @@
+This paper titled "A Tool for the Definition and Deployment of Platform-Independent Bots on Open Source Projects" by Adem Ait, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2023 at SLE. Topics: open source, bots.

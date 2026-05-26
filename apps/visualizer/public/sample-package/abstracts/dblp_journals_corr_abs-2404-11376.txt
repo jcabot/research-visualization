@@ -1,0 +1,1 @@
+This article titled "From Image to UML: First Results of Image Based UML Diagram Generation Using LLMs" by Aaron David Conrardy, Jordi Cabot was published in 2024 at CoRR. Topics: UML.

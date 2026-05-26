@@ -1,0 +1,1 @@
+This paper examines WordPress as a case study of a content management system that has democratized web publishing. We analyze its architecture, ecosystem, and impact on web development practices, highlighting lessons learned for the broader software engineering community.

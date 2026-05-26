@@ -1,0 +1,1 @@
+This paper titled "A Systematic Approach to Generate Diverse Instantiations for Conceptual Schemas" by Loli Burgueño, Jordi Cabot, Robert Clarisó et al. was published in 2019 at ER.

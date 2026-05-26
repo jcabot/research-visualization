@@ -1,0 +1,1 @@
+This paper titled "From UML/OCL to SBVR Specifications: a Challenging Transformation" by Jordi Cabot, Raquel Pau, Ruth Raventós was published in 2010 at JISBD. Topics: UML, OCL, model transformation.

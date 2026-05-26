@@ -1,0 +1,1 @@
+We present B-OCL, a Python-based interpreter for the Object Constraint Language (OCL). B-OCL provides a practical implementation for evaluating OCL constraints in Python-based modeling environments, supporting the BESSER low-code platform and other model-driven engineering tools.

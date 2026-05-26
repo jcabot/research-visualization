@@ -1,0 +1,1 @@
+This paper titled "La relación de materialización en UML" by Jordi Cabot was published in 2003 at JISBD. Topics: UML.

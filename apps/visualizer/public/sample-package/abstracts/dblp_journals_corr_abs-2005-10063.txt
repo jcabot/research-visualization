@@ -1,0 +1,1 @@
+This article titled "A Survey of Software Foundations in Open Source" by Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2020 at CoRR. Topics: open source.
