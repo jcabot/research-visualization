@@ -1,0 +1,321 @@
+import { useEffect, useRef, useState } from "react";
+import type { ChangeEvent, FormEvent } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileUp,
+  Loader2,
+  Pencil,
+  Save,
+  X
+} from "lucide-react";
+import type { Publication, PublicationType } from "@research-vis/schema";
+
+import { api, ApiError } from "../../api/client";
+
+const PUBLICATION_TYPES: PublicationType[] = [
+  "book",
+  "journal",
+  "conference",
+  "other peer-reviewed",
+  "non-peer-reviewed",
+  "unknown"
+];
+
+type Draft = {
+  title: string;
+  authors: string;
+  year: string;
+  venue: string;
+  type: PublicationType;
+  doi: string;
+};
+
+type PublicationsTableProps = {
+  publications: Publication[];
+  onUpdated: (publication: Publication) => void;
+};
+
+export function PublicationsTable({ publications, onUpdated }: PublicationsTableProps) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [uploadingId, setUploadingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadTarget, setUploadTarget] = useState<string | null>(null);
+
+  if (publications.length === 0) {
+    return (
+      <p className="empty-table">
+        No imported publications yet. Save a DBLP or Scholar profile, then run import.
+      </p>
+    );
+  }
+
+  function startEdit(publication: Publication) {
+    setError(null);
+    setEditingId(publication.id);
+    setDraft({
+      title: publication.title,
+      authors: publication.authors.join(", "),
+      year: String(publication.year),
+      venue: publication.venue ?? "",
+      type: publication.type,
+      doi: publication.doi ?? ""
+    });
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setDraft(null);
+  }
+
+  async function saveEdit(event: FormEvent, publicationId: string) {
+    event.preventDefault();
+    if (!draft) {
+      return;
+    }
+    const year = Number(draft.year);
+    if (!Number.isInteger(year) || year < 1800 || year > 2200) {
+      setError("Year must be an integer between 1800 and 2200");
+      return;
+    }
+    const authors = draft.authors.split(",").map((author) => author.trim()).filter(Boolean);
+    if (authors.length === 0) {
+      setError("At least one author is required");
+      return;
+    }
+    setSavingId(publicationId);
+    setError(null);
+    try {
+      const result = await api<{ publication: Publication }>(
+        `/api/workspace/publications/${publicationId}`,
+        {
+          method: "PATCH",
+          body: {
+            title: draft.title.trim(),
+            authors,
+            year,
+            venue: draft.venue.trim() || undefined,
+            type: draft.type,
+            doi: draft.doi.trim() || null
+          }
+        }
+      );
+      if (result.publication) {
+        onUpdated(result.publication);
+      }
+      cancelEdit();
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "Could not save the publication");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  function choosePdf(publicationId: string) {
+    setUploadTarget(publicationId);
+    fileInputRef.current?.click();
+  }
+
+  async function handlePdfSelected(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    const publicationId = uploadTarget;
+    event.target.value = "";
+    setUploadTarget(null);
+    if (!file || !publicationId) {
+      return;
+    }
+    setUploadingId(publicationId);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("pdf", file);
+      const result = await api<{ publication: Publication }>(
+        `/api/workspace/publications/${publicationId}/pdf`,
+        { method: "POST", body: form }
+      );
+      if (result.publication) {
+        onUpdated(result.publication);
+      }
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "PDF upload failed");
+    } finally {
+      setUploadingId(null);
+    }
+  }
+
+  return (
+    <div className="publications-table-wrap">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        hidden
+        onChange={handlePdfSelected}
+      />
+      {error && (
+        <p className="form-error table-error">
+          <AlertTriangle size={16} /> {error}
+        </p>
+      )}
+      <table className="publications-table">
+        <thead>
+          <tr>
+            <th>Title</th>
+            <th>Authors</th>
+            <th>Year</th>
+            <th>Venue</th>
+            <th>Type</th>
+            <th>DOI</th>
+            <th>PDF</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {publications.map((publication) => {
+            const editing = editingId === publication.id && draft;
+            if (editing) {
+              return (
+                <tr key={publication.id} className="is-editing">
+                  <td colSpan={8}>
+                    <form className="edit-grid" onSubmit={(event) => void saveEdit(event, publication.id)}>
+                      <label>
+                        <span>Title</span>
+                        <input
+                          value={draft.title}
+                          onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+                          required
+                        />
+                      </label>
+                      <label>
+                        <span>Authors</span>
+                        <input
+                          value={draft.authors}
+                          onChange={(event) => setDraft({ ...draft, authors: event.target.value })}
+                          required
+                        />
+                      </label>
+                      <label>
+                        <span>Year</span>
+                        <input
+                          type="number"
+                          min={1800}
+                          max={2200}
+                          value={draft.year}
+                          onChange={(event) => setDraft({ ...draft, year: event.target.value })}
+                          required
+                        />
+                      </label>
+                      <label>
+                        <span>Venue</span>
+                        <input
+                          value={draft.venue}
+                          onChange={(event) => setDraft({ ...draft, venue: event.target.value })}
+                        />
+                      </label>
+                      <label>
+                        <span>Type</span>
+                        <select
+                          value={draft.type}
+                          onChange={(event) => setDraft({
+                            ...draft,
+                            type: event.target.value as PublicationType
+                          })}
+                        >
+                          {PUBLICATION_TYPES.map((type) => (
+                            <option key={type} value={type}>{type}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <span>DOI</span>
+                        <input
+                          value={draft.doi}
+                          onChange={(event) => setDraft({ ...draft, doi: event.target.value })}
+                        />
+                      </label>
+                      <div className="edit-actions">
+                        <button className="primary-action" type="submit" disabled={savingId === publication.id}>
+                          {savingId === publication.id ? <Loader2 size={16} className="spin" /> : <Save size={16} />}
+                          Save
+                        </button>
+                        <button className="secondary-action" type="button" onClick={cancelEdit}>
+                          <X size={16} /> Cancel
+                        </button>
+                      </div>
+                    </form>
+                  </td>
+                </tr>
+              );
+            }
+
+            return (
+              <tr key={publication.id}>
+                <td>{publication.title}</td>
+                <td>{publication.authors.join(", ")}</td>
+                <td>{publication.year}</td>
+                <td>{publication.venue ?? "—"}</td>
+                <td>{publication.type}</td>
+                <td>{publication.doi ?? "—"}</td>
+                <td>
+                  <PdfCell
+                    publication={publication}
+                    uploading={uploadingId === publication.id}
+                    onUpload={() => choosePdf(publication.id)}
+                  />
+                </td>
+                <td>
+                  <button className="secondary-action small" type="button" onClick={() => startEdit(publication)}>
+                    <Pencil size={14} /> Edit
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function PdfCell({
+  publication,
+  uploading,
+  onUpload
+}: {
+  publication: Publication;
+  uploading: boolean;
+  onUpload: () => void;
+}) {
+  const recovered = Boolean(publication.files.pdf || publication.statuses.pdf === "uploaded");
+  if (recovered && publication.files.pdf) {
+    return (
+      <a className="pdf-link" href={publication.files.pdf} target="_blank" rel="noreferrer">
+        <CheckCircle2 size={14} /> Uploaded
+      </a>
+    );
+  }
+  if (publication.sources.pdf) {
+    return (
+      <div className="pdf-actions">
+        <a href={publication.sources.pdf} target="_blank" rel="noreferrer">Found</a>
+        <button className="secondary-action small" type="button" onClick={onUpload} disabled={uploading}>
+          {uploading ? <Loader2 size={14} className="spin" /> : <FileUp size={14} />}
+          Add PDF
+        </button>
+      </div>
+    );
+  }
+  return (
+    <button className="secondary-action small" type="button" onClick={onUpload} disabled={uploading}>
+      {uploading ? <Loader2 size={14} className="spin" /> : <FileUp size={14} />}
+      Add PDF
+    </button>
+  );
+}
+
+export function hasRecoveredPdf(publication: Publication): boolean {
+  return Boolean(publication.files.pdf || publication.statuses.pdf === "uploaded");
+}
