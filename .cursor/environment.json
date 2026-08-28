@@ -1,0 +1,20 @@
+{
+  "name": "Research Visualization",
+  "install": "pnpm install --frozen-lockfile",
+  "terminals": [
+    {
+      "name": "admin",
+      "command": "pnpm dev:admin",
+      "description": "Admin app dev server (Vite) on http://127.0.0.1:5173"
+    },
+    {
+      "name": "visualizer",
+      "command": "pnpm dev:visualizer",
+      "description": "Visualizer app dev server (Vite) on http://127.0.0.1:5174"
+    }
+  ],
+  "ports": [
+    { "name": "admin", "port": 5173 },
+    { "name": "visualizer", "port": 5174 }
+  ]
+}
