@@ -22,3 +22,5 @@ pnpm typecheck
 The Visualizer currently loads a sample package from `apps/visualizer/public/sample-package`.
 
 The Admin app expects the API at `/api`, proxied to `http://127.0.0.1:3001` in development. Create an account, save DBLP and Google Scholar profile URLs, then import. Later imports only add papers that were not already stored for that user. Use **Delete imported data** to clear publications and uploaded PDFs while keeping the saved profile.
+
+To exercise imports without reaching DBLP or Google Scholar, start the API with `IMPORT_FIXTURES=1`.
