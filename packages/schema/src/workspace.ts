@@ -5,17 +5,15 @@ import { fundingRecordSchema, publicationSchema } from "./publication";
 
 export const researcherProfileSchema = z.object({
   name: z.string(),
-  dblpUrl: z.string(),
   scholarUrl: z.string(),
   orcid: z.string(),
   homepage: z.string()
-});
+}).strip();
 
 export const reviewIssueSchema = z.object({
   id: z.string().min(1),
   publicationId: z.string().min(1),
   field: z.string(),
-  dblpValue: z.string().optional(),
   scholarValue: z.string().optional(),
   suggestedValue: z.string().optional(),
   resolution: z.string().optional()
@@ -36,9 +34,8 @@ export const workspaceSchema = z.object({
   collectionStatus: collectionStatusSchema,
   error: z.string().nullable(),
   lastImports: z.object({
-    dblp: z.string().optional(),
     scholar: z.string().optional()
-  })
+  }).strip()
 });
 
 export type ResearcherProfile = z.infer<typeof researcherProfileSchema>;

@@ -4,16 +4,14 @@ import type { ErrorRequestHandler, Request, RequestHandler } from "express";
 import rateLimit from "express-rate-limit";
 import multer from "multer";
 import { publicationSchema } from "@research-vis/schema";
-import type { ResearcherProfile, Workspace } from "@research-vis/schema";
+import type { ResearcherProfile } from "@research-vis/schema";
 import { z } from "zod";
 
 import { AuthService, CSRF_COOKIE, credentialsSchema } from "./auth";
 import {
-  fetchDblpPublications,
   fetchScholarPublications,
   ImportError,
   mergePublications,
-  validateDblpProfileUrl,
   validateScholarProfileUrl
 } from "./imports";
 import { createEmptyWorkspace, FileStore, StoreConflictError } from "./storage";
@@ -28,7 +26,6 @@ export type AppOptions = {
 
 const profileUpdateSchema = z.object({
   name: z.string().trim().max(200).optional(),
-  dblpUrl: z.string().trim().max(2_000).optional(),
   scholarUrl: z.string().trim().max(2_000).optional(),
   orcid: z.string().trim().max(100).optional(),
   homepage: z.union([z.literal(""), z.string().url().max(2_000)]).optional()
@@ -223,8 +220,61 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
     }
   });
 
-  app.post("/api/imports/dblp", createImportHandler("dblp", store, fetcher));
-  app.post("/api/imports/scholar", createImportHandler("scholar", store, fetcher));
+  app.post("/api/imports/scholar", async (request, response, next) => {
+    const uid = requiredUid(request);
+    try {
+      const workspace = await store.getWorkspace(uid);
+      const savedUrl = workspace.profile.scholarUrl;
+      if (!savedUrl) {
+        response.status(400).json({ error: "Save a Google Scholar profile URL first" });
+        return;
+      }
+
+      await store.updateWorkspace(uid, (current) => ({
+        ...current,
+        collectionStatus: "collecting",
+        error: null
+      }));
+      const incoming = await fetchScholarPublications(savedUrl, fetcher);
+      const runAt = new Date().toISOString();
+      let counts = { imported: 0, existing: 0 };
+      const updated = await store.updateWorkspace(uid, (current) => {
+        const merged = mergePublications(current.publications, incoming);
+        counts = { imported: merged.imported, existing: merged.existing };
+        return {
+          ...current,
+          publications: merged.publications,
+          collectionStatus: "done",
+          error: null,
+          collectionLog: [
+            ...current.collectionLog,
+            `${runAt}: scholar imported ${merged.imported}, existing ${merged.existing}`
+          ].slice(-50),
+          lastImports: {
+            scholar: runAt
+          }
+        };
+      });
+      response.json({
+        source: "scholar",
+        imported: counts.imported,
+        existing: counts.existing,
+        total: updated.publications.length,
+        lastRun: runAt
+      });
+    } catch (error) {
+      try {
+        await store.updateWorkspace(uid, (current) => ({
+          ...current,
+          collectionStatus: "error",
+          error: error instanceof Error ? error.message : "Import failed"
+        }));
+      } catch {
+        // Preserve the original import error.
+      }
+      next(error);
+    }
+  });
 
   app.post(
     "/api/workspace/publications/:id/pdf",
@@ -306,79 +356,7 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
   return app;
 }
 
-function createImportHandler(
-  source: "dblp" | "scholar",
-  store: FileStore,
-  fetcher: typeof fetch
-): RequestHandler {
-  return async (request, response, next) => {
-    const uid = requiredUid(request);
-    try {
-      const workspace = await store.getWorkspace(uid);
-      const savedUrl = source === "dblp"
-        ? workspace.profile.dblpUrl
-        : workspace.profile.scholarUrl;
-      if (!savedUrl) {
-        response.status(400).json({
-          error: `Save a ${source === "dblp" ? "DBLP" : "Google Scholar"} profile URL first`
-        });
-        return;
-      }
-
-      await store.updateWorkspace(uid, (current) => ({
-        ...current,
-        collectionStatus: "collecting",
-        error: null
-      }));
-      const incoming = source === "dblp"
-        ? await fetchDblpPublications(savedUrl, fetcher)
-        : await fetchScholarPublications(savedUrl, fetcher);
-      const runAt = new Date().toISOString();
-      let counts = { imported: 0, existing: 0 };
-      const updated = await store.updateWorkspace(uid, (current) => {
-        const merged = mergePublications(current.publications, incoming, source);
-        counts = { imported: merged.imported, existing: merged.existing };
-        return {
-          ...current,
-          publications: merged.publications,
-          collectionStatus: "done",
-          error: null,
-          collectionLog: [
-            ...current.collectionLog,
-            `${runAt}: ${source} imported ${merged.imported}, existing ${merged.existing}`
-          ].slice(-50),
-          lastImports: {
-            ...current.lastImports,
-            [source]: runAt
-          }
-        };
-      });
-      response.json({
-        source,
-        imported: counts.imported,
-        existing: counts.existing,
-        total: updated.publications.length,
-        lastRun: runAt
-      });
-    } catch (error) {
-      try {
-        await store.updateWorkspace(uid, (current) => ({
-          ...current,
-          collectionStatus: "error",
-          error: error instanceof Error ? error.message : "Import failed"
-        }));
-      } catch {
-        // Preserve the original import error.
-      }
-      next(error);
-    }
-  };
-}
-
 function validateProfileUpdate(update: Partial<ResearcherProfile>): void {
-  if (update.dblpUrl) {
-    validateDblpProfileUrl(update.dblpUrl);
-  }
   if (update.scholarUrl) {
     validateScholarProfileUrl(update.scholarUrl);
   }

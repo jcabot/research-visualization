@@ -14,7 +14,7 @@ import { JSDOM } from "jsdom";
 const { window } = new JSDOM("");
 (globalThis as any).DOMParser = window.DOMParser;
 
-import { parseDblpXml, dblpUrlToXml } from "../apps/admin/src/features/collection/dblp.js";
+import { parseDblpXml, dblpUrlToXml } from "./dblp.js";
 import type { Publication } from "../packages/schema/src/publication.js";
 import type { CitationEdge } from "../packages/schema/src/graph.js";
 import type { PackageManifest } from "../packages/schema/src/manifest.js";

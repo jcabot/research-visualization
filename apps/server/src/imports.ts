@@ -2,33 +2,13 @@ import { createHash } from "node:crypto";
 
 import { load } from "cheerio";
 import type { CheerioAPI } from "cheerio";
-import { XMLParser } from "fast-xml-parser";
 import type { Publication } from "@research-vis/schema";
-
-export type ImportSource = "dblp" | "scholar";
 
 export type MergeResult = {
   publications: Publication[];
   imported: number;
   existing: number;
 };
-
-const xmlParser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: "@_",
-  trimValues: true,
-  parseTagValue: false,
-  processEntities: true
-});
-
-export function validateDblpProfileUrl(value: string): URL {
-  const url = parseHttpsUrl(value, "DBLP");
-  if (url.hostname !== "dblp.org" || !/^\/pid\/[^/]+\/[^/]+(?:\.html|\.xml)?$/.test(url.pathname)) {
-    throw new ImportError("DBLP URL must be a public dblp.org/pid/... profile URL", 400);
-  }
-  url.hash = "";
-  return url;
-}
 
 export function validateScholarProfileUrl(value: string): URL {
   const url = parseHttpsUrl(value, "Google Scholar");
@@ -40,74 +20,6 @@ export function validateScholarProfileUrl(value: string): URL {
   }
   url.hash = "";
   return url;
-}
-
-export function parseDblpXml(xml: string, profileUrl: string): Publication[] {
-  let document: unknown;
-  try {
-    document = xmlParser.parse(flattenDblpTitleMarkup(xml));
-  } catch {
-    throw new ImportError("DBLP returned malformed XML");
-  }
-
-  const root = asRecord(asRecord(document)?.dblpperson);
-  const records = asArray(root?.r);
-  const publications: Publication[] = [];
-
-  for (const wrappedRecord of records) {
-    const wrapper = asRecord(wrappedRecord);
-    if (!wrapper) {
-      continue;
-    }
-    const entryPair = Object.entries(wrapper).find(([key]) => DBLP_ENTRY_TYPES.has(key));
-    if (!entryPair) {
-      continue;
-    }
-    const [entryType, rawEntry] = entryPair;
-    const entry = asRecord(rawEntry);
-    const title = textValue(entry?.title);
-    const year = parseYear(textValue(entry?.year));
-    if (!entry || !title || year === null) {
-      continue;
-    }
-
-    const authors = asArray(entry.author).map(textValue).filter(isPresent);
-    const electronicEditions = asArray(entry.ee).map(textValue).filter(isPresent);
-    const doi = firstDoi(textValue(entry.doi), electronicEditions);
-    const pdf = electronicEditions.find(isDirectPdfUrl);
-    const key = textValue(entry["@_key"]) || textValue(wrapper["@_key"]);
-    const sources: Publication["sources"] = {
-      dblp: key ? `https://dblp.org/rec/${encodeURI(key)}` : profileUrl
-    };
-    if (pdf) {
-      sources.pdf = pdf;
-    }
-    const publisher = electronicEditions.find((url) => !isDirectPdfUrl(url));
-    if (publisher) {
-      sources.publisher = publisher;
-    }
-
-    publications.push({
-      id: stablePublicationId(doi, title, year),
-      title,
-      authors,
-      year,
-      venue: textValue(entry.journal) || textValue(entry.booktitle) || undefined,
-      type: mapDblpType(entryType),
-      subtype: null,
-      doi,
-      keywords: [],
-      funding: [],
-      sources,
-      files: {},
-      statuses: {
-        metadata: "ok",
-        pdf: pdf ? "found" : undefined
-      }
-    });
-  }
-
-  return publications;
 }
 
 export function parseScholarHtml(html: string, profileUrl: string): Publication[] {
@@ -176,22 +88,6 @@ export function parseScholarHtml(html: string, profileUrl: string): Publication[
   return publications;
 }
 
-export async function fetchDblpPublications(
-  savedUrl: string,
-  fetcher: typeof fetch = fetch
-): Promise<Publication[]> {
-  const profileUrl = validateDblpProfileUrl(savedUrl);
-  const xmlUrl = new URL(profileUrl);
-  xmlUrl.pathname = xmlUrl.pathname.replace(/\.(?:html|xml)$/, "") + ".xml";
-  const response = await fetchUpstream(xmlUrl, fetcher, "DBLP", "application/xml,text/xml");
-  const xml = await response.text();
-  const publications = parseDblpXml(xml, profileUrl.toString());
-  if (publications.length === 0 && !xml.includes("<dblpperson")) {
-    throw new ImportError("DBLP returned an unexpected response");
-  }
-  return publications;
-}
-
 export async function fetchScholarPublications(
   savedUrl: string,
   fetcher: typeof fetch = fetch
@@ -218,8 +114,7 @@ export async function fetchScholarPublications(
 
 export function mergePublications(
   existing: Publication[],
-  incoming: Publication[],
-  source: ImportSource
+  incoming: Publication[]
 ): MergeResult {
   const publications = structuredClone(existing);
   const byDoi = new Map<string, Publication>();
@@ -234,7 +129,7 @@ export function mergePublications(
   for (const candidate of incoming) {
     const match = findMatch(candidate, byDoi, byTitleYear);
     if (match) {
-      mergeMissingSourceUrls(match, candidate, source);
+      mergeMissingSourceUrls(match, candidate);
       existingCount += 1;
       continue;
     }
@@ -299,87 +194,11 @@ function findMatch(
     ?? byTitleYear.get(normalizedTitleYear(publication.title, publication.year));
 }
 
-function mergeMissingSourceUrls(
-  existing: Publication,
-  incoming: Publication,
-  source: ImportSource
-): void {
-  if (source === "dblp") {
-    existing.sources.dblp ??= incoming.sources.dblp;
-  } else if (source === "scholar") {
-    existing.sources.google_scholar ??= incoming.sources.google_scholar;
-    existing.sources.google_scholar_detail ??= incoming.sources.google_scholar_detail;
-  } else {
-    const exhaustive: never = source;
-    throw new Error(`Unsupported import source: ${String(exhaustive)}`);
-  }
+function mergeMissingSourceUrls(existing: Publication, incoming: Publication): void {
+  existing.sources.google_scholar ??= incoming.sources.google_scholar;
+  existing.sources.google_scholar_detail ??= incoming.sources.google_scholar_detail;
   existing.sources.pdf ??= incoming.sources.pdf;
   existing.sources.publisher ??= incoming.sources.publisher;
-}
-
-function mapDblpType(entryType: string): Publication["type"] {
-  switch (entryType) {
-    case "article":
-      return "journal";
-    case "inproceedings":
-      return "conference";
-    case "book":
-    case "incollection":
-      return "book";
-    case "phdthesis":
-    case "mastersthesis":
-    case "proceedings":
-    case "www":
-      return "non-peer-reviewed";
-    default:
-      return "unknown";
-  }
-}
-
-function firstDoi(explicit: string, urls: string[]): string | null {
-  const normalizedExplicit = normalizeDoi(explicit);
-  if (normalizedExplicit) {
-    return normalizedExplicit;
-  }
-  for (const url of urls) {
-    const match = /(?:doi\.org\/|doi:)(10\.\d{4,9}\/[^\s?#]+)/i.exec(url);
-    if (match?.[1]) {
-      return normalizeDoi(decodeURIComponent(match[1]));
-    }
-  }
-  return null;
-}
-
-function flattenDblpTitleMarkup(xml: string): string {
-  return xml.replace(
-    /(<title\b[^>]*>)([\s\S]*?)(<\/title>)/gi,
-    (_match, opening: string, title: string, closing: string) => (
-      `${opening}${title.replace(/<\/?[^>]+>/g, " ")}${closing}`
-    )
-  );
-}
-
-function textValue(value: unknown): string {
-  if (typeof value === "string" || typeof value === "number") {
-    return String(value).replace(/\s+/g, " ").trim();
-  }
-  if (Array.isArray(value)) {
-    return value.map(textValue).filter(isPresent).join(" ").replace(/\s+/g, " ").trim();
-  }
-  const record = asRecord(value);
-  if (!record) {
-    return "";
-  }
-  if ("#text" in record) {
-    return textValue(record["#text"]);
-  }
-  return Object.entries(record)
-    .filter(([key]) => !key.startsWith("@_"))
-    .map(([, child]) => textValue(child))
-    .filter(isPresent)
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function parseYear(value: string): number | null {
@@ -389,19 +208,6 @@ function parseYear(value: string): number | null {
   }
   const year = Number(match[0]);
   return year >= 1800 && year <= 2200 ? year : null;
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null;
-}
-
-function asArray(value: unknown): unknown[] {
-  if (value === undefined || value === null) {
-    return [];
-  }
-  return Array.isArray(value) ? value : [value];
 }
 
 function isPresent(value: string): boolean {
@@ -475,17 +281,6 @@ async function fetchUpstream(
   }
   return response;
 }
-
-const DBLP_ENTRY_TYPES = new Set([
-  "article",
-  "inproceedings",
-  "proceedings",
-  "book",
-  "incollection",
-  "phdthesis",
-  "mastersthesis",
-  "www"
-]);
 
 export class ImportError extends Error {
   constructor(message: string, readonly status = 502) {

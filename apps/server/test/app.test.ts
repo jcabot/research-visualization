@@ -8,15 +8,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 
 const JWT_SECRET = "test-only-secret-that-is-at-least-thirty-two-characters";
-const dblpFixture = new URL("./fixtures/dblp.xml", import.meta.url);
+const scholarFixture = new URL("./fixtures/scholar.html", import.meta.url);
 
 describe("server API", () => {
   let dataDir: string;
-  let dblpXml: string;
+  let scholarHtml: string;
 
   beforeEach(async () => {
     dataDir = await mkdtemp(path.join(os.tmpdir(), "research-vis-server-"));
-    dblpXml = await readFile(dblpFixture, "utf8");
+    scholarHtml = await readFile(scholarFixture, "utf8");
   });
 
   afterEach(async () => {
@@ -74,14 +74,14 @@ describe("server API", () => {
     await agent
       .put("/api/workspace/profile")
       .set("x-csrf-token", csrfToken)
-      .send({ dblpUrl: "https://attacker.example/pid/12/3456" })
+      .send({ scholarUrl: "https://attacker.example/citations?user=abc" })
       .expect(400);
     await agent
       .put("/api/workspace/profile")
       .set("x-csrf-token", csrfToken)
       .send({
         name: "Alex Smith",
-        dblpUrl: "https://dblp.org/pid/12/3456",
+        scholarUrl: "https://scholar.google.com/citations?user=abc",
         homepage: "https://example.com"
       })
       .expect(200);
@@ -89,16 +89,17 @@ describe("server API", () => {
     const workspace = await agent.get("/api/workspace").expect(200);
     expect(workspace.body.profile).toMatchObject({
       name: "Alex Smith",
-      dblpUrl: "https://dblp.org/pid/12/3456",
+      scholarUrl: "https://scholar.google.com/citations?user=abc",
       homepage: "https://example.com"
     });
+    expect(workspace.body.profile).not.toHaveProperty("dblpUrl");
     expect(workspace.body).not.toHaveProperty("workspaceFolderHandle");
   });
 
   it("imports incrementally then clears analysis data while retaining the profile", async () => {
-    const fetcher: typeof fetch = async () => new Response(dblpXml, {
+    const fetcher: typeof fetch = async () => new Response(scholarHtml, {
       status: 200,
-      headers: { "content-type": "application/xml" }
+      headers: { "content-type": "text/html" }
     });
     const app = await createApp({ dataDir, jwtSecret: JWT_SECRET, fetcher });
     const agent = request.agent(app);
@@ -106,16 +107,16 @@ describe("server API", () => {
     await agent
       .put("/api/workspace/profile")
       .set("x-csrf-token", csrfToken)
-      .send({ name: "Alex Smith", dblpUrl: "https://dblp.org/pid/12/3456" })
+      .send({ name: "Alex Smith", scholarUrl: "https://scholar.google.com/citations?user=abc" })
       .expect(200);
 
     const firstImport = await agent
-      .post("/api/imports/dblp")
+      .post("/api/imports/scholar")
       .set("x-csrf-token", csrfToken)
       .expect(200);
     expect(firstImport.body).toMatchObject({ imported: 2, existing: 0, total: 2 });
     const secondImport = await agent
-      .post("/api/imports/dblp")
+      .post("/api/imports/scholar")
       .set("x-csrf-token", csrfToken)
       .expect(200);
     expect(secondImport.body).toMatchObject({ imported: 0, existing: 2, total: 2 });
@@ -125,6 +126,7 @@ describe("server API", () => {
       .set("x-csrf-token", csrfToken)
       .expect(200);
     expect(cleared.body.profile.name).toBe("Alex Smith");
+    expect(cleared.body.profile.scholarUrl).toBe("https://scholar.google.com/citations?user=abc");
     expect(cleared.body.publications).toEqual([]);
     expect(cleared.body.citationEdges).toEqual([]);
     expect(cleared.body.reviewIssues).toEqual([]);
@@ -133,16 +135,16 @@ describe("server API", () => {
   });
 
   it("allows safe publication edits and stores PDFs under the authenticated user", async () => {
-    const fetcher: typeof fetch = async () => new Response(dblpXml);
+    const fetcher: typeof fetch = async () => new Response(scholarHtml);
     const app = await createApp({ dataDir, jwtSecret: JWT_SECRET, fetcher });
     const agent = request.agent(app);
     const { csrfToken } = await signUp(agent, "pdf@example.com");
     await agent
       .put("/api/workspace/profile")
       .set("x-csrf-token", csrfToken)
-      .send({ dblpUrl: "https://dblp.org/pid/12/3456" })
+      .send({ scholarUrl: "https://scholar.google.com/citations?user=abc" })
       .expect(200);
-    await agent.post("/api/imports/dblp").set("x-csrf-token", csrfToken).expect(200);
+    await agent.post("/api/imports/scholar").set("x-csrf-token", csrfToken).expect(200);
     const workspace = await agent.get("/api/workspace").expect(200);
     const publicationId = workspace.body.publications[0].id as string;
 
@@ -187,35 +189,8 @@ describe("server API", () => {
       .send({ email: "owner@example.com", password: "definitely-wrong-password" })
       .expect(401);
     await request(app).get("/api/workspace").expect(401);
-    await request(app).post("/api/imports/dblp").expect(401);
-  });
-
-  it("imports Scholar results incrementally after DBLP", async () => {
-    const scholarHtml = await readFile(new URL("./fixtures/scholar.html", import.meta.url), "utf8");
-    const fetcher: typeof fetch = async (input) => {
-      const url = String(input);
-      if (url.includes("dblp.org")) {
-        return new Response(dblpXml, { status: 200 });
-      }
-      return new Response(scholarHtml, { status: 200, headers: { "content-type": "text/html" } });
-    };
-    const app = await createApp({ dataDir, jwtSecret: JWT_SECRET, fetcher });
-    const agent = request.agent(app);
-    const { csrfToken } = await signUp(agent, "scholar@example.com");
-    await agent
-      .put("/api/workspace/profile")
-      .set("x-csrf-token", csrfToken)
-      .send({
-        dblpUrl: "https://dblp.org/pid/12/3456",
-        scholarUrl: "https://scholar.google.com/citations?user=abc"
-      })
-      .expect(200);
-    await agent.post("/api/imports/dblp").set("x-csrf-token", csrfToken).expect(200);
-    const scholarImport = await agent
-      .post("/api/imports/scholar")
-      .set("x-csrf-token", csrfToken)
-      .expect(200);
-    expect(scholarImport.body).toMatchObject({ imported: 1, existing: 1, total: 3 });
+    await request(app).post("/api/imports/scholar").expect(401);
+    await request(app).post("/api/imports/dblp").expect(404);
   });
 });
 

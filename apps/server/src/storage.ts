@@ -28,7 +28,6 @@ export function createEmptyWorkspace(): Workspace {
   return {
     profile: {
       name: "",
-      dblpUrl: "",
       scholarUrl: "",
       orcid: "",
       homepage: ""

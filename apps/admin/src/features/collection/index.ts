@@ -1,20 +1,10 @@
 export {
-  fetchDblpProfile,
-  fetchDblpPublications,
-  parseDblpXml,
-  dblpUrlToXml,
-  makeDblpId,
-  generateDblpBibtexUrl,
-  type DblpImportResult,
-} from "./dblp";
-
-export {
   normalizeTitle,
   matchByDoi,
   matchByTitle,
   fuzzyTitleMatch,
   findMatches,
-  type MatchCandidate,
+  type MatchCandidate
 } from "./matching";
 
 export {
@@ -22,5 +12,5 @@ export {
   isScholarBrowserAvailable,
   type ScholarProfile,
   type ScholarPublication,
-  type ScholarImportResult,
+  type ScholarImportResult
 } from "./scholar";

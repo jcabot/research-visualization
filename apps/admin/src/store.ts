@@ -35,7 +35,6 @@ export function useWorkspace(): WorkspaceContextValue {
 
 export const emptyProfile: ResearcherProfile = {
   name: "",
-  dblpUrl: "",
   scholarUrl: "",
   orcid: "",
   homepage: ""

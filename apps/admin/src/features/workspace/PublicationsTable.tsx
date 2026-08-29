@@ -48,7 +48,7 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
   if (publications.length === 0) {
     return (
       <p className="empty-table">
-        No imported publications yet. Save a DBLP or Scholar profile, then run import.
+        No imported publications yet. Save a Scholar profile, then run import.
       </p>
     );
   }

@@ -14,7 +14,7 @@ import { useAuth } from "../auth/AuthContext";
 import { PublicationsTable } from "../features/workspace/PublicationsTable";
 import { createEmptyWorkspace } from "../store";
 
-type ImportSource = "dblp" | "scholar";
+type ImportSource = "scholar";
 
 type ImportResult = {
   source: ImportSource;
@@ -26,7 +26,6 @@ type ImportResult = {
 
 const emptyProfile: ResearcherProfile = {
   name: "",
-  dblpUrl: "",
   scholarUrl: "",
   orcid: "",
   homepage: ""
@@ -162,9 +161,9 @@ export function AdminWorkspace() {
       <section className="profile-panel">
         <div className="panel-heading">
           <div>
-            <h2>Researcher profiles</h2>
+            <h2>Researcher profile</h2>
             <p>
-              Save your DBLP and Google Scholar URLs, then import. Later runs only add papers
+              Save your Google Scholar URL, then import. Later runs only add papers
               that were not already imported for this account.
             </p>
           </div>
@@ -202,16 +201,6 @@ export function AdminWorkspace() {
 
         <div className="profile-import-list">
           <ProfileImportRow
-            label="DBLP profile URL"
-            placeholder="https://dblp.org/pid/..."
-            value={profileDraft.dblpUrl}
-            lastRun={workspace.lastImports.dblp}
-            importing={importing === "dblp"}
-            disabled={Boolean(importing) || savingProfile}
-            onChange={(dblpUrl) => setProfileDraft({ ...profileDraft, dblpUrl })}
-            onImport={() => void importFrom("dblp")}
-          />
-          <ProfileImportRow
             label="Google Scholar profile URL"
             placeholder="https://scholar.google.com/citations?user=..."
             value={profileDraft.scholarUrl}
@@ -226,7 +215,7 @@ export function AdminWorkspace() {
         <div className="profile-actions">
           <button className="primary-action" type="button" onClick={() => void saveProfile()} disabled={savingProfile}>
             {savingProfile ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />}
-            Save profiles
+            Save profile
           </button>
           <button
             className="danger-action"
@@ -309,8 +298,6 @@ function ProfileImportRow({
 
 function labelFor(source: ImportSource): string {
   switch (source) {
-    case "dblp":
-      return "DBLP";
     case "scholar":
       return "Scholar";
     default: {
