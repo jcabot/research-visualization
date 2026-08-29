@@ -28,7 +28,6 @@ function buildPublicationsSheet(wb: ExcelJS.Workbook, pubs: Publication[]) {
     { header: "type", key: "type", width: 18 },
     { header: "subtype", key: "subtype", width: 14 },
     { header: "doi", key: "doi", width: 28 },
-    { header: "dblp_url", key: "dblp_url", width: 35 },
     { header: "google_scholar_url", key: "scholar_url", width: 35 },
     { header: "publisher_url", key: "publisher_url", width: 35 },
     { header: "pdf_url", key: "pdf_url", width: 35 },
@@ -57,7 +56,6 @@ function buildPublicationsSheet(wb: ExcelJS.Workbook, pubs: Publication[]) {
       type: pub.type,
       subtype: pub.subtype ?? "",
       doi: pub.doi ?? "",
-      dblp_url: pub.sources?.dblp ?? "",
       scholar_url: pub.sources?.google_scholar ?? "",
       publisher_url: pub.sources?.publisher ?? "",
       pdf_url: pub.sources?.pdf ?? "",
@@ -81,7 +79,6 @@ function buildInconsistenciesSheet(wb: ExcelJS.Workbook, issues: ReviewIssue[]) 
   ws.columns = [
     { header: "publication_id", key: "pubId", width: 24 },
     { header: "field", key: "field", width: 18 },
-    { header: "dblp_value", key: "dblp", width: 35 },
     { header: "scholar_value", key: "scholar", width: 35 },
     { header: "suggested_value", key: "suggested", width: 35 },
     { header: "resolution", key: "resolution", width: 35 },
@@ -92,7 +89,6 @@ function buildInconsistenciesSheet(wb: ExcelJS.Workbook, issues: ReviewIssue[]) 
     ws.addRow({
       pubId: issue.publicationId,
       field: issue.field,
-      dblp: issue.dblpValue ?? "",
       scholar: issue.scholarValue ?? "",
       suggested: issue.suggestedValue ?? "",
       resolution: issue.resolution ?? "",
@@ -160,7 +156,6 @@ function buildAuthorsSheet(wb: ExcelJS.Workbook, pubs: Publication[]) {
     { header: "author_id", key: "id", width: 20 },
     { header: "name", key: "name", width: 30 },
     { header: "normalized_name", key: "normalized", width: 30 },
-    { header: "dblp_url", key: "dblp", width: 35 },
     { header: "orcid", key: "orcid", width: 24 },
     { header: "affiliation", key: "affiliation", width: 30 },
   ];
@@ -178,7 +173,6 @@ function buildAuthorsSheet(wb: ExcelJS.Workbook, pubs: Publication[]) {
           id: `author_${String(idx).padStart(3, "0")}`,
           name: author,
           normalized,
-          dblp: "",
           orcid: "",
           affiliation: "",
         });

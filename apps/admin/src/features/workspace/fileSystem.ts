@@ -32,7 +32,6 @@ function buildManifest(profile: ResearcherProfile, state: WorkspaceState) {
     created_by: "research-vis-admin",
     researcher: {
       name: profile.name,
-      dblp_url: profile.dblpUrl || undefined,
       google_scholar_url: profile.scholarUrl || undefined,
     },
     files: {
@@ -55,7 +54,6 @@ function buildDataset(profile: ResearcherProfile, publications: Publication[]) {
     schema_version: "1.0.0",
     researcher: {
       name: profile.name,
-      dblp_url: profile.dblpUrl || undefined,
       google_scholar_url: profile.scholarUrl || undefined,
       orcid: profile.orcid || undefined,
     },
@@ -135,7 +133,6 @@ export async function loadWorkspaceFromFolder(
     return {
       profile: {
         name: dataset.researcher?.name ?? manifest.researcher?.name ?? "",
-        dblpUrl: dataset.researcher?.dblp_url ?? "",
         scholarUrl: dataset.researcher?.google_scholar_url ?? "",
         orcid: dataset.researcher?.orcid ?? "",
         homepage: "",

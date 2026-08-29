@@ -1,0 +1,119 @@
+import { readFile } from "node:fs/promises";
+
+import type { Publication } from "@research-vis/schema";
+import { describe, expect, it } from "vitest";
+
+import {
+  mergePublications,
+  normalizeDoi,
+  parseScholarHtml,
+  validateScholarProfileUrl
+} from "../src/imports";
+
+const scholarFixture = new URL("./fixtures/scholar.html", import.meta.url);
+
+describe("profile import parsers", () => {
+  it("parses Scholar profile rows and stable detail/PDF URLs", async () => {
+    const publications = parseScholarHtml(
+      await readFile(scholarFixture, "utf8"),
+      "https://scholar.google.com/citations?user=abc"
+    );
+
+    expect(publications).toHaveLength(2);
+    expect(publications[1]).toMatchObject({
+      title: "Scholar-only Result",
+      authors: ["Alex Smith"],
+      year: 2022,
+      sources: {
+        google_scholar: "https://scholar.google.com/citations?user=abc",
+        pdf: "https://example.org/scholar-only.pdf"
+      }
+    });
+  });
+
+  it("rejects non-profile and non-HTTPS URLs", () => {
+    expect(() => validateScholarProfileUrl("http://scholar.google.com/citations?user=abc")).toThrow();
+    expect(() => validateScholarProfileUrl("https://scholar.google.com/citations")).toThrow();
+    expect(() => validateScholarProfileUrl("https://example.com/citations?user=abc")).toThrow();
+  });
+});
+
+describe("incremental merge", () => {
+  it("deduplicates by normalized DOI and preserves manual edits", () => {
+    const existing = publication({
+      id: "manual-id",
+      title: "Manually corrected title",
+      year: 2024,
+      doi: "https://doi.org/10.1234/EXAMPLE.1",
+      venue: "Manual venue",
+      sources: { google_scholar: "https://scholar.google.com/citations?user=old" }
+    });
+    const incoming = publication({
+      id: "different-id",
+      title: "Upstream title",
+      year: 2024,
+      doi: "10.1234/example.1",
+      venue: "Upstream venue",
+      sources: {
+        google_scholar: "https://scholar.google.com/citations?user=abc",
+        google_scholar_detail: "https://scholar.google.com/citations?view_op=view_citation"
+      }
+    });
+
+    const result = mergePublications([existing], [incoming]);
+
+    expect(result).toMatchObject({ imported: 0, existing: 1 });
+    expect(result.publications[0]).toMatchObject({
+      id: "manual-id",
+      title: "Manually corrected title",
+      venue: "Manual venue",
+      sources: {
+        google_scholar: "https://scholar.google.com/citations?user=old",
+        google_scholar_detail: "https://scholar.google.com/citations?view_op=view_citation"
+      }
+    });
+  });
+
+  it("deduplicates by normalized title and year", () => {
+    const first = publication({
+      id: "first",
+      title: "Café: A Study!",
+      year: 2020,
+      sources: { google_scholar: "https://scholar.google.com/citations?user=first" }
+    });
+    const second = publication({
+      id: "second",
+      title: "Cafe a study",
+      year: 2020,
+      sources: {
+        google_scholar: "https://scholar.google.com/citations?user=abc",
+        pdf: "https://example.org/cafe.pdf"
+      }
+    });
+
+    const result = mergePublications([first], [second]);
+
+    expect(result).toMatchObject({ imported: 0, existing: 1 });
+    expect(result.publications).toHaveLength(1);
+    expect(result.publications[0].sources.pdf).toBe("https://example.org/cafe.pdf");
+    expect(normalizeDoi("doi: 10.1000/Test.")).toBe("10.1000/test");
+  });
+});
+
+function publication(overrides: Partial<Publication>): Publication {
+  return {
+    id: "pub",
+    title: "Title",
+    authors: ["Author"],
+    year: 2024,
+    type: "unknown",
+    subtype: null,
+    doi: null,
+    keywords: [],
+    funding: [],
+    sources: {},
+    files: {},
+    statuses: { metadata: "ok" },
+    ...overrides
+  };
+}

@@ -75,7 +75,6 @@ export async function importWorkbook(file: File): Promise<ImportResult> {
       keywords,
       funding: [],
       sources: {
-        dblp: cellStr(row, headers.get("dblp_url")) || undefined,
         google_scholar: cellStr(row, headers.get("google_scholar_url")) || undefined,
         publisher: cellStr(row, headers.get("publisher_url")) || undefined,
         pdf: cellStr(row, headers.get("pdf_url")) || undefined,
