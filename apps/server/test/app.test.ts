@@ -182,7 +182,7 @@ describe("server API", () => {
   it("rejects invalid credentials and unauthenticated workspace access", async () => {
     const app = await createApp({ dataDir, jwtSecret: JWT_SECRET });
     const agent = request.agent(app);
-    await signUp(agent, "owner@example.com");
+    const { csrfToken } = await signUp(agent, "owner@example.com");
 
     await request(app)
       .post("/api/auth/login")
@@ -190,7 +190,10 @@ describe("server API", () => {
       .expect(401);
     await request(app).get("/api/workspace").expect(401);
     await request(app).post("/api/imports/scholar").expect(401);
-    await request(app).post("/api/imports/dblp").expect(404);
+    await agent
+      .post("/api/imports/dblp")
+      .set("x-csrf-token", csrfToken)
+      .expect(404);
   });
 });
 
