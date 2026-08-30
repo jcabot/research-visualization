@@ -33,6 +33,9 @@ function publication(overrides: Partial<Publication>): Publication {
     sources: {},
     files: {},
     statuses: { metadata: "ok" },
-    ...overrides
+    ...overrides,
+    citation_count: overrides.citation_count ?? 0,
+    citing_publications: overrides.citing_publications ?? [],
+    cited_publications: overrides.cited_publications ?? []
   };
 }

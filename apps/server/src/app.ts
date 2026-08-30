@@ -4,14 +4,17 @@ import type { ErrorRequestHandler, Request, RequestHandler } from "express";
 import rateLimit from "express-rate-limit";
 import multer from "multer";
 import { publicationSchema } from "@research-vis/schema";
-import type { ResearcherProfile } from "@research-vis/schema";
+import type { Publication, ResearcherProfile } from "@research-vis/schema";
 import { z } from "zod";
 
 import { AuthService, CSRF_COOKIE, credentialsSchema } from "./auth";
 import {
   fetchScholarPublications,
+  fetchScholarCitations,
   ImportError,
   mergePublications,
+  normalizedTitleYear,
+  parseBibtex,
   validateScholarProfileUrl
 } from "./imports";
 import { createEmptyWorkspace, FileStore, StoreConflictError } from "./storage";
@@ -51,6 +54,8 @@ const upload = multer({
     fileSize: 25 * 1024 * 1024
   }
 });
+
+const bibtexUpload = multer({ storage: multer.memoryStorage(), limits: { files: 1, fileSize: 10 * 1024 * 1024 } });
 
 export async function createApp(options: AppOptions = {}): Promise<express.Express> {
   const store = new FileStore(options.dataDir);
@@ -272,6 +277,77 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
       } catch {
         // Preserve the original import error.
       }
+      next(error);
+    }
+  });
+
+  app.post("/api/imports/bibtex", bibtexUpload.single("bibtex"), async (request, response, next) => {
+    try {
+      if (!request.file) {
+        response.status(400).json({ error: "A BibTeX file is required in the bibtex form field" });
+        return;
+      }
+      const uid = requiredUid(request);
+      const workspace = await store.getWorkspace(uid);
+      const incoming = parseBibtex(request.file.buffer.toString("utf8"), workspace.profile.scholarUrl || "https://scholar.google.com");
+      let counts = { imported: 0, existing: 0 };
+      const updated = await store.updateWorkspace(uid, (current) => {
+        const merged = mergePublications(current.publications, incoming);
+        counts = { imported: merged.imported, existing: merged.existing };
+        return {
+          ...current, publications: merged.publications, collectionStatus: "done", error: null,
+          collectionLog: [...current.collectionLog, `${new Date().toISOString()}: BibTeX imported ${merged.imported}, existing ${merged.existing}`].slice(-50)
+        };
+      });
+      response.status(201).json({ source: "bibtex", ...counts, total: updated.publications.length });
+    } catch (error) { next(error); }
+  });
+
+  app.post("/api/imports/citations", async (request, response, next) => {
+    const uid = requiredUid(request);
+    try {
+      const workspace = await store.getWorkspace(uid);
+      if (!workspace.publications.length) {
+        response.status(400).json({ error: "Import publications before collecting citations" });
+        return;
+      }
+      const collected = await Promise.all(workspace.publications.map(async (publication) => ({
+        id: publication.id,
+        citing: await fetchScholarCitations(publication, fetcher)
+      })));
+      const knownByTitleYear = new Map(workspace.publications.map((publication) => [normalizedTitleYear(publication.title, publication.year), publication.id]));
+      const edges = collected.flatMap(({ id: targetId, citing }) => citing.flatMap((record) => {
+        if (record.year === null) return [];
+        const sourceId = knownByTitleYear.get(normalizedTitleYear(record.title, record.year));
+        return sourceId ? [{
+          id: `${sourceId}__${targetId}`, source_publication_id: sourceId, target_publication_id: targetId,
+          matched_reference_text: record.title, match_confidence: "high" as const, match_method: "title" as const
+        }] : [];
+      }));
+      const now = new Date().toISOString();
+      const updated = await store.updateWorkspace(uid, (current) => ({
+        ...current,
+        publications: current.publications.map((publication) => {
+          const result = collected.find((item) => item.id === publication.id);
+          const citedPublications = edges
+            .filter((edge) => edge.source_publication_id === publication.id)
+            .map((edge) => current.publications.find((item) => item.id === edge.target_publication_id))
+            .filter((item): item is Publication => Boolean(item))
+            .map((item) => ({ title: item.title, authors: item.authors, year: item.year, venue: item.venue }));
+          return result ? {
+            ...publication,
+            citing_publications: result.citing,
+            cited_publications: citedPublications,
+            citation_count: result.citing.length
+          } : publication;
+        }),
+        citationEdges: edges,
+        collectionStatus: "done", error: null,
+        collectionLog: [...current.collectionLog, `${now}: collected citation records for ${collected.length} publications`].slice(-50)
+      }));
+      response.json({ publications: updated.publications.length, citationEdges: edges.length, collectedAt: now });
+    } catch (error) {
+      try { await store.updateWorkspace(uid, (current) => ({ ...current, collectionStatus: "error", error: error instanceof Error ? error.message : "Citation collection failed" })); } catch {}
       next(error);
     }
   });

@@ -14,14 +14,11 @@ import { useAuth } from "../auth/AuthContext";
 import { PublicationsTable } from "../features/workspace/PublicationsTable";
 import { createEmptyWorkspace } from "../store";
 
-type ImportSource = "scholar";
-
 type ImportResult = {
-  source: ImportSource;
+  source: "bibtex";
   imported: number;
   existing: number;
   total: number;
-  lastRun: string;
 };
 
 const emptyProfile: ResearcherProfile = {
@@ -37,8 +34,9 @@ export function AdminWorkspace() {
   const [profileDraft, setProfileDraft] = useState<ResearcherProfile>(emptyProfile);
   const [loading, setLoading] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
-  const [importing, setImporting] = useState<ImportSource | null>(null);
+  const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [collectingCitations, setCollectingCitations] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,30 +83,6 @@ export function AdminWorkspace() {
     }
   }
 
-  async function importFrom(source: ImportSource) {
-    setImporting(source);
-    setError(null);
-    setMessage(null);
-    try {
-      const saved = await api<{ profile: ResearcherProfile }>("/api/workspace/profile", {
-        method: "PUT",
-        body: profileDraft
-      });
-      setProfileDraft(saved.profile);
-      const result = await api<ImportResult>(`/api/imports/${source}`, { method: "POST" });
-      await loadWorkspace();
-      setMessage(
-        result.imported === 0
-          ? `No new ${labelFor(source)} papers since the last import (${result.existing} already stored).`
-          : `Imported ${result.imported} new ${labelFor(source)} paper${result.imported === 1 ? "" : "s"}; ${result.existing} already stored.`
-      );
-    } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : `${labelFor(source)} import failed`);
-    } finally {
-      setImporting(null);
-    }
-  }
-
   async function deleteImportedData() {
     if (!window.confirm("Delete all imported publications and PDFs for this account? Profile URLs are kept.")) {
       return;
@@ -124,6 +98,27 @@ export function AdminWorkspace() {
     } finally {
       setDeleting(false);
     }
+  }
+
+  async function importBibtex(file: File) {
+    setImporting(true); setError(null); setMessage(null);
+    try {
+      const form = new FormData(); form.append("bibtex", file);
+      const result = await api<ImportResult>("/api/imports/bibtex", { method: "POST", body: form });
+      await loadWorkspace();
+      setMessage(`Imported ${result.imported} BibTeX publication${result.imported === 1 ? "" : "s"}; ${result.existing} already stored.`);
+    } catch (caught) { setError(caught instanceof ApiError ? caught.message : "BibTeX import failed"); }
+    finally { setImporting(false); }
+  }
+
+  async function collectCitations() {
+    setCollectingCitations(true); setError(null); setMessage(null);
+    try {
+      const result = await api<{ publications: number; citationEdges: number }>("/api/imports/citations", { method: "POST" });
+      await loadWorkspace();
+      setMessage(`Saved citation lists for ${result.publications} publications and found ${result.citationEdges} links within your corpus.`);
+    } catch (caught) { setError(caught instanceof ApiError ? caught.message : "Citation collection failed"); }
+    finally { setCollectingCitations(false); }
   }
 
   function replacePublication(publication: Publication) {
@@ -163,8 +158,7 @@ export function AdminWorkspace() {
           <div>
             <h2>Researcher profile</h2>
             <p>
-              Save your Google Scholar URL, then import. Later runs only add papers
-              that were not already imported for this account.
+              Save the Google Scholar profile for citation collection. Publications are imported exclusively from the full BibTeX export below.
             </p>
           </div>
           <span className="status-pill">
@@ -200,16 +194,15 @@ export function AdminWorkspace() {
         </div>
 
         <div className="profile-import-list">
-          <ProfileImportRow
-            label="Google Scholar profile URL"
-            placeholder="https://scholar.google.com/citations?user=..."
-            value={profileDraft.scholarUrl}
-            lastRun={workspace.lastImports.scholar}
-            importing={importing === "scholar"}
-            disabled={Boolean(importing) || savingProfile}
-            onChange={(scholarUrl) => setProfileDraft({ ...profileDraft, scholarUrl })}
-            onImport={() => void importFrom("scholar")}
-          />
+          <label>
+            <span>Google Scholar profile URL (used only for citations)</span>
+            <input
+              placeholder="https://scholar.google.com/citations?user=..."
+              value={profileDraft.scholarUrl}
+              onChange={(event) => setProfileDraft({ ...profileDraft, scholarUrl: event.target.value })}
+            />
+          </label>
+          <BibtexImportRow importing={importing} disabled={importing || savingProfile} onImport={importBibtex} />
         </div>
 
         <div className="profile-actions">
@@ -225,6 +218,10 @@ export function AdminWorkspace() {
           >
             {deleting ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />}
             Delete imported data
+          </button>
+          <button className="secondary-action" type="button" onClick={() => void collectCitations()} disabled={collectingCitations || importing || workspace.publications.length === 0}>
+            {collectingCitations ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
+            Collect & save citations
           </button>
         </div>
 
@@ -249,60 +246,22 @@ export function AdminWorkspace() {
   );
 }
 
-function ProfileImportRow({
-  label,
-  placeholder,
-  value,
-  lastRun,
-  importing,
-  disabled,
-  onChange,
-  onImport
-}: {
-  label: string;
-  placeholder: string;
-  value: string;
-  lastRun?: string;
-  importing: boolean;
-  disabled: boolean;
-  onChange: (value: string) => void;
-  onImport: () => void;
-}) {
-  return (
-    <div className="profile-import-row">
-      <label>
-        <span>{label}</span>
-        <input
-          placeholder={placeholder}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </label>
-      <div className="profile-import-meta">
-        <button
-          className="primary-action"
-          type="button"
-          onClick={onImport}
-          disabled={disabled || !value.trim()}
-        >
+function BibtexImportRow({ importing, disabled, onImport }: { importing: boolean; disabled: boolean; onImport: (file: File) => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  if (file || !importing) {
+    return (
+      <div className="bibtex-row">
+        <label>
+          <span>Full publication list (BibTeX)</span>
+          <input type="file" accept=".bib,application/x-bibtex,text/plain" disabled={disabled} onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+        </label>
+        <button className="primary-action" type="button" disabled={disabled || !file} onClick={() => file && onImport(file)}>
           {importing ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
-          {lastRun ? "Import new papers" : "Import"}
+          Import publications from BibTeX
         </button>
-        {lastRun && (
-          <span className="hint">Last import {new Date(lastRun).toLocaleString()}</span>
-        )}
+        <span className="hint">This file replaces the saved publication list. You can edit the imported rows afterwards.</span>
       </div>
-    </div>
-  );
-}
-
-function labelFor(source: ImportSource): string {
-  switch (source) {
-    case "scholar":
-      return "Scholar";
-    default: {
-      const exhaustive: never = source;
-      throw new Error(`Unsupported import source: ${String(exhaustive)}`);
-    }
+    );
   }
+  return <label className="bibtex-row"><span>Google Scholar BibTeX export (.bib)</span><input type="file" accept=".bib,application/x-bibtex,text/plain" disabled={disabled} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onImport(file); }} />{importing && <span className="hint"><Loader2 size={14} className="spin" /> Importing BibTeX…</span>}</label>;
 }

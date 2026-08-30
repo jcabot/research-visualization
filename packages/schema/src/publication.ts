@@ -45,6 +45,14 @@ export const fundingRecordSchema = z.object({
   source_text: z.string().optional()
 });
 
+export const citationRecordSchema = z.object({
+  title: z.string().min(1),
+  authors: z.array(z.string().min(1)).default([]),
+  year: z.number().int().min(1800).max(2200).nullable().default(null),
+  venue: z.string().optional(),
+  scholarUrl: z.string().url().optional()
+});
+
 export const publicationSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -54,6 +62,9 @@ export const publicationSchema = z.object({
   type: publicationTypeSchema,
   subtype: z.string().nullable().optional(),
   doi: z.string().nullable().optional(),
+  citation_count: z.number().int().nonnegative().default(0),
+  citing_publications: z.array(citationRecordSchema).default([]),
+  cited_publications: z.array(citationRecordSchema).default([]),
   abstract: z.string().optional(),
   keywords: z.array(keywordSchema).default([]),
   funding: z.array(fundingRecordSchema).default([]),
@@ -96,5 +107,6 @@ export type Confidence = z.infer<typeof confidenceSchema>;
 export type KeywordSource = z.infer<typeof keywordSourceSchema>;
 export type Keyword = z.infer<typeof keywordSchema>;
 export type FundingRecord = z.infer<typeof fundingRecordSchema>;
+export type CitationRecord = z.infer<typeof citationRecordSchema>;
 export type Publication = z.infer<typeof publicationSchema>;
 export type ResearcherDataset = z.infer<typeof datasetSchema>;

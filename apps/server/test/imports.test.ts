@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   mergePublications,
   normalizeDoi,
+  parseBibtex,
   parseScholarHtml,
   validateScholarProfileUrl
 } from "../src/imports";
@@ -13,6 +14,20 @@ import {
 const scholarFixture = new URL("./fixtures/scholar.html", import.meta.url);
 
 describe("profile import parsers", () => {
+  it("parses Google Scholar BibTeX exports into editable publications", () => {
+    const publications = parseBibtex(`@inproceedings{example,
+      title = {A {BibTeX} Paper},
+      author = {Smith, Alex and Doe, Jane},
+      year = {2024},
+      booktitle = {Example Conference},
+      doi = {10.1000/EXAMPLE}
+    }`, "https://scholar.google.com/citations?user=abc");
+    expect(publications[0]).toMatchObject({
+      title: "A BibTeX Paper", year: 2024, type: "conference", doi: "10.1000/example",
+      authors: ["Smith, Alex", "Doe, Jane"]
+    });
+  });
+
   it("parses Scholar profile rows and stable detail/PDF URLs", async () => {
     const publications = parseScholarHtml(
       await readFile(scholarFixture, "utf8"),
@@ -114,6 +129,9 @@ function publication(overrides: Partial<Publication>): Publication {
     sources: {},
     files: {},
     statuses: { metadata: "ok" },
-    ...overrides
+    ...overrides,
+    citation_count: overrides.citation_count ?? 0,
+    citing_publications: overrides.citing_publications ?? [],
+    cited_publications: overrides.cited_publications ?? []
   };
 }

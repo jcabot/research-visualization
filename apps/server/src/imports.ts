@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { load } from "cheerio";
 import type { CheerioAPI } from "cheerio";
-import type { Publication } from "@research-vis/schema";
+import type { CitationRecord, Publication } from "@research-vis/schema";
 
 export type MergeResult = {
   publications: Publication[];
@@ -74,6 +74,9 @@ export function parseScholarHtml(html: string, profileUrl: string): Publication[
       type: "unknown",
       subtype: null,
       doi: null,
+      citation_count: parseCitationCount(row.text()),
+      citing_publications: [],
+      cited_publications: [],
       keywords: [],
       funding: [],
       sources,
@@ -86,6 +89,74 @@ export function parseScholarHtml(html: string, profileUrl: string): Publication[
   });
 
   return publications;
+}
+
+/** Parses a Google Scholar BibTeX export without depending on a browser-only parser. */
+export function parseBibtex(text: string, scholarUrl: string): Publication[] {
+  const entries = text.split(/^@(?=[a-zA-Z])/gm).filter(Boolean).map((entry) => `@${entry}`);
+  const publications: Publication[] = [];
+  for (const entry of entries) {
+    const fields = new Map<string, string>();
+    for (const match of entry.matchAll(/(\w+)\s*=\s*\{((?:[^{}]|\{[^{}]*\})*)\}\s*,?|(\w+)\s*=\s*"([^"]*)"\s*,?/g)) {
+      const fieldName = match[1] || match[3];
+      if (fieldName) fields.set(fieldName.toLowerCase(), cleanBibtex(match[2] || match[4] || ""));
+    }
+    const title = fields.get("title");
+    const year = parseYear(fields.get("year") ?? "");
+    if (!title || year === null) continue;
+    const doi = normalizeDoi(fields.get("doi")) ?? null;
+    const authors = (fields.get("author") ?? "")
+      .split(/\s+and\s+/i).map((author) => author.trim()).filter(isPresent);
+    publications.push({
+      id: stablePublicationId(doi, title, year), title, authors, year,
+      venue: fields.get("journal") ?? fields.get("booktitle") ?? fields.get("publisher"),
+      type: bibtexType(entry), subtype: null, doi, citation_count: 0,
+      citing_publications: [], cited_publications: [], keywords: [], funding: [],
+      sources: { google_scholar: scholarUrl, bibtex: "uploaded" }, files: {},
+      statuses: { metadata: "ok", bibtex: "uploaded" }
+    });
+  }
+  if (!publications.length) throw new ImportError("No valid publication entries were found in the BibTeX file", 400);
+  return publications;
+}
+
+export function parseScholarCitationResults(html: string): CitationRecord[] {
+  const $ = load(html);
+  if (isScholarBlockPage($, html)) throw new ImportError("Google Scholar blocked citation collection; wait and retry", 502);
+  const records: CitationRecord[] = [];
+  $(".gs_ri").each((_index, element) => {
+    const row = $(element);
+    const anchor = row.find(".gs_rt a").first();
+    const title = anchor.text().replace(/\s+/g, " ").trim() || row.find(".gs_rt").text().replace(/\s+/g, " ").trim();
+    if (!title) return;
+    const meta = row.find(".gs_a").first().text();
+    const year = parseYear(meta);
+    const authors = meta.split(" - ")[0]?.split(",").map((a) => a.trim()).filter(isPresent) ?? [];
+    records.push({ title, authors, year, venue: meta || undefined });
+  });
+  return records;
+}
+
+export async function fetchScholarCitations(publication: Publication, fetcher: typeof fetch = fetch): Promise<CitationRecord[]> {
+  const detail = publication.sources.google_scholar_detail;
+  if (!detail) return [];
+  const detailUrl = new URL(detail);
+  const citationForView = detailUrl.searchParams.get("citation_for_view");
+  if (!citationForView) return [];
+  const citedByUrl = new URL("/scholar", detailUrl.origin);
+  citedByUrl.searchParams.set("cites", citationForView.split(":").at(-1) ?? citationForView);
+  citedByUrl.searchParams.set("hl", "en");
+  const all: CitationRecord[] = [];
+  for (let page = 0; page < 10; page += 1) {
+    const pageUrl = new URL(citedByUrl);
+    pageUrl.searchParams.set("start", String(page * 100));
+    pageUrl.searchParams.set("num", "100");
+    const response = await fetchUpstream(pageUrl, fetcher, "Google Scholar", "text/html");
+    const results = parseScholarCitationResults(await response.text());
+    all.push(...results);
+    if (results.length < 100) break;
+  }
+  return all;
 }
 
 export async function fetchScholarPublications(
@@ -208,6 +279,23 @@ function parseYear(value: string): number | null {
   }
   const year = Number(match[0]);
   return year >= 1800 && year <= 2200 ? year : null;
+}
+
+function parseCitationCount(value: string): number {
+  const match = /cited by\s+([\d,]+)/i.exec(value);
+  return match ? Number(match[1].replace(/,/g, "")) : 0;
+}
+
+function cleanBibtex(value: string): string {
+  return value.replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
+}
+
+function bibtexType(entry: string): Publication["type"] {
+  const kind = /^@(\w+)/.exec(entry)?.[1].toLowerCase();
+  if (kind === "article") return "journal";
+  if (["inproceedings", "conference", "proceedings"].includes(kind ?? "")) return "conference";
+  if (kind === "book") return "book";
+  return "unknown";
 }
 
 function isPresent(value: string): boolean {

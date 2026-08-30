@@ -44,6 +44,8 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadTarget, setUploadTarget] = useState<string | null>(null);
+  const [minimumCitations, setMinimumCitations] = useState(0);
+  const displayedPublications = publications.filter((publication) => publication.citation_count >= minimumCitations);
 
   if (publications.length === 0) {
     return (
@@ -148,6 +150,7 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
 
   return (
     <div className="publications-table-wrap">
+      <label className="citation-filter">Minimum citations <input type="number" min={0} value={minimumCitations} onChange={(event) => setMinimumCitations(Math.max(0, Number(event.target.value) || 0))} /></label>
       <input
         ref={fileInputRef}
         type="file"
@@ -169,17 +172,18 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
             <th>Venue</th>
             <th>Type</th>
             <th>DOI</th>
+            <th>Citations</th>
             <th>PDF</th>
             <th>Actions</th>
           </tr>
         </thead>
         <tbody>
-          {publications.map((publication) => {
+          {displayedPublications.map((publication) => {
             const editing = editingId === publication.id && draft;
             if (editing) {
               return (
                 <tr key={publication.id} className="is-editing">
-                  <td colSpan={8}>
+                  <td colSpan={9}>
                     <form className="edit-grid" onSubmit={(event) => void saveEdit(event, publication.id)}>
                       <label>
                         <span>Title</span>
@@ -259,6 +263,7 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
                 <td>{publication.venue ?? "—"}</td>
                 <td>{publication.type}</td>
                 <td>{publication.doi ?? "—"}</td>
+                <td>{publication.citation_count}</td>
                 <td>
                   <PdfCell
                     publication={publication}
