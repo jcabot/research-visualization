@@ -2,6 +2,7 @@ import { createApp } from "./app";
 import { fixtureFetcher } from "./fixtureFetcher";
 
 const port = Number(process.env.PORT ?? 3001);
+const host = process.env.HOST ?? "0.0.0.0";
 const jwtSecret = process.env.JWT_SECRET ?? (
   process.env.NODE_ENV === "production"
     ? undefined
@@ -14,9 +15,11 @@ if (!jwtSecret) {
 
 const app = await createApp({
   jwtSecret,
+  dataDir: process.env.DATA_DIR,
+  publicDir: process.env.PUBLIC_DIR,
   fetcher: process.env.IMPORT_FIXTURES === "1" ? fixtureFetcher : undefined
 });
 
-app.listen(port, () => {
-  console.log(`Server listening on http://127.0.0.1:${port}`);
+app.listen(port, host, () => {
+  console.log(`Server listening on http://${host}:${port}`);
 });

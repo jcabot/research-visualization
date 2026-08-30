@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -194,6 +194,22 @@ describe("server API", () => {
       .post("/api/imports/dblp")
       .set("x-csrf-token", csrfToken)
       .expect(404);
+  });
+
+  it("exposes a public health check and serves the built frontend", async () => {
+    const publicDir = await mkdtemp(path.join(os.tmpdir(), "research-vis-public-"));
+    await writeFile(path.join(publicDir, "index.html"), "<!doctype html><title>Research Atlas</title>");
+
+    const app = await createApp({
+      dataDir,
+      jwtSecret: JWT_SECRET,
+      publicDir
+    });
+
+    const health = await request(app).get("/api/health").expect(200);
+    expect(health.body).toEqual({ ok: true });
+    const spa = await request(app).get("/visualize").expect(200);
+    expect(spa.text).toContain("Research Atlas");
   });
 });
 
