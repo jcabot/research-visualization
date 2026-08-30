@@ -4,13 +4,11 @@ import {
   CheckCircle2,
   Download,
   Loader2,
-  LogOut,
   Trash2
 } from "lucide-react";
 import type { Publication, ResearcherProfile, Workspace } from "@research-vis/schema";
 
 import { api, ApiError } from "../api/client";
-import { useAuth } from "../auth/AuthContext";
 import { PublicationsTable } from "../features/workspace/PublicationsTable";
 import { createEmptyWorkspace } from "../store";
 
@@ -29,7 +27,6 @@ const emptyProfile: ResearcherProfile = {
 };
 
 export function AdminWorkspace() {
-  const { user, logout } = useAuth();
   const [workspace, setWorkspace] = useState<Workspace>(createEmptyWorkspace());
   const [profileDraft, setProfileDraft] = useState<ResearcherProfile>(emptyProfile);
   const [loading, setLoading] = useState(true);
@@ -144,12 +141,6 @@ export function AdminWorkspace() {
         <div>
           <p className="eyebrow">Admin workspace</p>
           <h1>Import and curate your publication corpus.</h1>
-        </div>
-        <div className="hero-actions">
-          <span className="status-pill">{user?.email}</span>
-          <button className="secondary-action" type="button" onClick={() => void logout()}>
-            <LogOut size={16} /> Sign out
-          </button>
         </div>
       </header>
 

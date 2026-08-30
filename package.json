@@ -4,10 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @research-vis/server dev & pnpm --filter @research-vis/admin dev & pnpm --filter @research-vis/visualizer dev",
+    "dev": "pnpm --filter @research-vis/server dev & pnpm --filter @research-vis/admin dev",
     "dev:admin": "pnpm --filter @research-vis/admin dev",
     "dev:server": "pnpm --filter @research-vis/server dev",
-    "dev:visualizer": "pnpm --filter @research-vis/visualizer dev",
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
