@@ -35,15 +35,22 @@ async function readJsonFromFolder(
 
 export async function loadSamplePackage(): Promise<LoadedPackage> {
   const [manifest, dataset, graph] = await Promise.all([
-    loadJson("/sample-package/manifest.json"),
-    loadJson("/sample-package/researcher_dataset.json"),
-    loadJson("/sample-package/citation_graph.json")
+    loadJson(samplePackageUrl("manifest.json")),
+    loadJson(samplePackageUrl("researcher_dataset.json")),
+    loadJson(samplePackageUrl("citation_graph.json"))
   ]);
 
   const validation = validatePackageData(manifest, dataset, graph);
   const parsed = parsePackageData(manifest, dataset, graph);
 
   return { ...parsed, validation };
+}
+
+export function samplePackageUrl(relativePath: string): string {
+  const base = import.meta.env.BASE_URL.endsWith("/")
+    ? import.meta.env.BASE_URL
+    : `${import.meta.env.BASE_URL}/`;
+  return `${base}sample-package/${relativePath.replace(/^\//, "")}`;
 }
 
 export async function loadPackageFromFolder(

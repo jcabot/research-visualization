@@ -8,6 +8,7 @@
     "dev:admin": "pnpm --filter @research-vis/admin dev",
     "dev:server": "pnpm --filter @research-vis/server dev",
     "dev:visualizer": "pnpm --filter @research-vis/visualizer dev",
+    "start": "pnpm --filter @research-vis/server start",
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
@@ -21,5 +22,8 @@
     "typescript": "^5.9.3",
     "vite": "^7.2.4",
     "vitest": "^4.0.14"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["bcrypt", "esbuild"]
   }
 }

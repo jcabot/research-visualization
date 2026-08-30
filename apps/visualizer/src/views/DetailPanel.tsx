@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { X, FileText, ExternalLink } from "lucide-react";
+import { samplePackageUrl } from "../packageLoader";
 import { useAppContext } from "../store";
 
 export function DetailPanel() {
@@ -85,12 +86,12 @@ export function DetailPanel() {
           <label>Links</label>
           <div className="detail-links">
             {pub.files?.bibtex && (
-              <a href={`/sample-package/${pub.files.bibtex}`} target="_blank" rel="noopener noreferrer">
+              <a href={samplePackageUrl(pub.files.bibtex)} target="_blank" rel="noopener noreferrer">
                 <FileText size={14} /> BibTeX
               </a>
             )}
             {pub.files?.pdf && (
-              <a href={`/sample-package/${pub.files.pdf}`} target="_blank" rel="noopener noreferrer">
+              <a href={samplePackageUrl(pub.files.pdf)} target="_blank" rel="noopener noreferrer">
                 <FileText size={14} /> PDF
               </a>
             )}

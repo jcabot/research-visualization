@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -194,6 +194,29 @@ describe("server API", () => {
       .post("/api/imports/dblp")
       .set("x-csrf-token", csrfToken)
       .expect(404);
+  });
+
+  it("exposes a public health check and serves built SPAs", async () => {
+    const publicRoot = await mkdtemp(path.join(os.tmpdir(), "research-vis-public-"));
+    const adminDir = path.join(publicRoot, "admin");
+    const visualizerDir = path.join(publicRoot, "visualizer");
+    await mkdir(adminDir);
+    await mkdir(visualizerDir);
+    await writeFile(path.join(adminDir, "index.html"), "<!doctype html><title>Admin</title>");
+    await writeFile(path.join(visualizerDir, "index.html"), "<!doctype html><title>Visualizer</title>");
+
+    const app = await createApp({
+      dataDir,
+      jwtSecret: JWT_SECRET,
+      publicDirs: { admin: adminDir, visualizer: visualizerDir }
+    });
+
+    const health = await request(app).get("/api/health").expect(200);
+    expect(health.body).toEqual({ ok: true });
+    const admin = await request(app).get("/login").expect(200);
+    expect(admin.text).toContain("Admin");
+    const visualizer = await request(app).get("/visualizer/").expect(200);
+    expect(visualizer.text).toContain("Visualizer");
   });
 });
 

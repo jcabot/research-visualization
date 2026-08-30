@@ -1,0 +1,13 @@
+.git
+.github
+.cursor
+**/.vite
+**/coverage
+**/node_modules
+**/dist
+data
+docs
+scripts
+*.log
+*.mp4
+.DS_Store
