@@ -31,3 +31,30 @@ Create an account, import the full publication list as BibTeX, and optionally sa
 The visualization UI is exposed as a data-driven component. This keeps the visualization rendering separate from the authenticated shell and provides the boundary needed for future public or embeddable visualization routes without introducing a second frontend application.
 
 To exercise imports without reaching Google Scholar, start the API with `IMPORT_FIXTURES=1`.
+
+## Deploy on Fly.io
+
+The production image is a single Fly app: the API plus the built frontend (import + visualization). User data is stored on a volume at `/data`.
+
+1. Install the [Fly CLI](https://fly.io/docs/flyctl/install/) and run `fly auth login`.
+2. Edit `app` and `primary_region` in `fly.toml` if you need a different name or region.
+3. Create the app from this config (do not deploy yet):
+
+```bash
+fly launch --copy-config --no-deploy --ha=false
+```
+
+4. Set a JWT secret of at least 32 characters:
+
+```bash
+fly secrets set JWT_SECRET="$(openssl rand -base64 48)"
+```
+
+5. Deploy a single Machine (volumes cannot be shared across Machines):
+
+```bash
+fly deploy --ha=false
+```
+
+The app is then at `https://<app>.fly.dev/` (`/import` and `/visualize` after sign-in).
+

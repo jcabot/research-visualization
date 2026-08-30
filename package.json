@@ -7,6 +7,7 @@
     "dev": "pnpm --filter @research-vis/server dev & pnpm --filter @research-vis/admin dev",
     "dev:admin": "pnpm --filter @research-vis/admin dev",
     "dev:server": "pnpm --filter @research-vis/server dev",
+    "start": "pnpm --filter @research-vis/server start",
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
