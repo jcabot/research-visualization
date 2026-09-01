@@ -37,6 +37,10 @@ input {
   min-height: 100vh;
 }
 
+.tab-panel[hidden] {
+  display: none !important;
+}
+
 .product-header {
   position: sticky;
   z-index: 20;

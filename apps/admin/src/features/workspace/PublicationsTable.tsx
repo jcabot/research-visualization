@@ -29,7 +29,8 @@ export type PublicationSortKey =
   | "venue"
   | "type"
   | "doi"
-  | "citation_count";
+  | "citation_count"
+  | "cites";
 
 export type SortDirection = "asc" | "desc";
 
@@ -97,7 +98,7 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
       return;
     }
     setSortKey(column);
-    setSortDirection(column === "year" || column === "citation_count" ? "desc" : "asc");
+    setSortDirection(column === "year" || column === "citation_count" || column === "cites" ? "desc" : "asc");
   }
 
   async function saveEdit(event: FormEvent, publicationId: string) {
@@ -112,7 +113,7 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
     }
     const citationCount = Number(draft.citationCount);
     if (!Number.isInteger(citationCount) || citationCount < 0) {
-      setError("Citations must be a non-negative integer");
+      setError("Cited by must be a non-negative integer");
       return;
     }
     const authors = draft.authors.split(",").map((author) => author.trim()).filter(Boolean);
@@ -213,7 +214,22 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
             <SortableHeader label="Venue" column="venue" sortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
             <SortableHeader label="Type" column="type" sortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
             <SortableHeader label="DOI" column="doi" sortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
-            <SortableHeader label="Citations" column="citation_count" sortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+            <SortableHeader
+              label="Cited by"
+              column="citation_count"
+              sortKey={sortKey}
+              sortDirection={sortDirection}
+              onSort={toggleSort}
+              title="Number of papers that cite this publication"
+            />
+            <SortableHeader
+              label="Cites"
+              column="cites"
+              sortKey={sortKey}
+              sortDirection={sortDirection}
+              onSort={toggleSort}
+              title="Number of publications this paper cites"
+            />
             <th>PDF</th>
             <th>Actions</th>
           </tr>
@@ -224,7 +240,7 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
             if (editing) {
               return (
                 <tr key={publication.id} className="is-editing">
-                  <td colSpan={9}>
+                  <td colSpan={10}>
                     <form className="edit-grid" onSubmit={(event) => void saveEdit(event, publication.id)}>
                       <label>
                         <span>Title</span>
@@ -282,7 +298,7 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
                         />
                       </label>
                       <label>
-                        <span>Citations</span>
+                        <span>Cited by</span>
                         <input
                           type="number"
                           min={0}
@@ -315,6 +331,7 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
                 <td>{publication.type}</td>
                 <td>{publication.doi ?? "—"}</td>
                 <td>{publication.citation_count}</td>
+                <td>{citesCount(publication)}</td>
                 <td>
                   <PdfCell
                     publication={publication}
@@ -341,19 +358,21 @@ function SortableHeader({
   column,
   sortKey,
   sortDirection,
-  onSort
+  onSort,
+  title
 }: {
   label: string;
   column: PublicationSortKey;
   sortKey: PublicationSortKey;
   sortDirection: SortDirection;
   onSort: (column: PublicationSortKey) => void;
+  title?: string;
 }) {
   const active = sortKey === column;
   const ariaSort = active ? (sortDirection === "asc" ? "ascending" : "descending") : "none";
   return (
     <th className="sortable" aria-sort={ariaSort}>
-      <button type="button" onClick={() => onSort(column)}>
+      <button type="button" title={title} onClick={() => onSort(column)}>
         {label}
         <span className="sort-indicator" aria-hidden="true">
           {active ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}
@@ -403,6 +422,10 @@ export function hasRecoveredPdf(publication: Publication): boolean {
   return Boolean(publication.files.pdf || publication.statuses.pdf === "uploaded");
 }
 
+export function citesCount(publication: Publication): number {
+  return publication.cited_publications.length;
+}
+
 export function comparePublications(a: Publication, b: Publication, key: PublicationSortKey): number {
   switch (key) {
     case "title":
@@ -419,6 +442,8 @@ export function comparePublications(a: Publication, b: Publication, key: Publica
       return (a.doi ?? "").localeCompare(b.doi ?? "");
     case "citation_count":
       return a.citation_count - b.citation_count;
+    case "cites":
+      return citesCount(a) - citesCount(b);
     default: {
       const exhaustive: never = key;
       return exhaustive;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -11,11 +11,11 @@ import {
   isValidOrcid,
   isValidScholarProfileUrl
 } from "@research-vis/schema";
-import type { Publication, ResearcherProfile, Workspace } from "@research-vis/schema";
+import type { ResearcherProfile, Workspace } from "@research-vis/schema";
 
 import { api, ApiError } from "../api/client";
 import { PublicationsTable } from "../features/workspace/PublicationsTable";
-import { createEmptyWorkspace } from "../store";
+import { useWorkspaceData } from "../workspace/WorkspaceDataContext";
 
 type ImportResult = {
   source: "bibtex";
@@ -46,45 +46,29 @@ const emptyFieldErrors: FieldErrors = {
 };
 
 export function AdminWorkspace() {
-  const [workspace, setWorkspace] = useState<Workspace>(createEmptyWorkspace());
+  const { workspace, loading, error: workspaceError, setWorkspace, reload, replacePublication } = useWorkspaceData();
   const [profileDraft, setProfileDraft] = useState<ResearcherProfile>(emptyProfile);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>(emptyFieldErrors);
-  const [loading, setLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [collectingCitations, setCollectingCitations] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const draftRef = useRef(profileDraft);
   const saveTimerRef = useRef<number | null>(null);
-
-  const loadWorkspace = useCallback(async () => {
-    const next = await api<Workspace>("/api/workspace");
-    setWorkspace(next);
-    setProfileDraft(next.profile);
-    draftRef.current = next.profile;
-    setFieldErrors(validateProfileFields(next.profile));
-  }, []);
+  const hydratedProfile = useRef(false);
 
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    loadWorkspace()
-      .catch((caught) => {
-        if (!cancelled) {
-          setError(caught instanceof ApiError ? caught.message : "Could not load workspace");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [loadWorkspace]);
+    if (loading || hydratedProfile.current) {
+      return;
+    }
+    hydratedProfile.current = true;
+    setProfileDraft(workspace.profile);
+    draftRef.current = workspace.profile;
+    setFieldErrors(validateProfileFields(workspace.profile));
+  }, [loading, workspace.profile]);
 
   useEffect(() => {
     return () => {
@@ -122,7 +106,7 @@ export function AdminWorkspace() {
       return;
     }
     setSaveStatus("saving");
-    setError(null);
+    setProfileError(null);
     try {
       const result = await api<{ profile: ResearcherProfile }>("/api/workspace/profile", {
         method: "PUT",
@@ -132,7 +116,7 @@ export function AdminWorkspace() {
       setSaveStatus("saved");
     } catch (caught) {
       setSaveStatus("idle");
-      setError(caught instanceof ApiError ? caught.message : "Could not save profile");
+      setProfileError(caught instanceof ApiError ? caught.message : "Could not save profile");
     }
   }
 
@@ -173,7 +157,7 @@ export function AdminWorkspace() {
       const form = new FormData();
       form.append("bibtex", file);
       const result = await api<ImportResult>("/api/imports/bibtex", { method: "POST", body: form });
-      await loadWorkspace();
+      await reload();
       setMessage(`Imported ${result.imported} BibTeX publication${result.imported === 1 ? "" : "s"}; ${result.existing} already stored.`);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "BibTeX import failed");
@@ -189,22 +173,13 @@ export function AdminWorkspace() {
     try {
       await flushSave();
       const result = await api<{ publications: number; citationEdges: number }>("/api/imports/citations", { method: "POST" });
-      await loadWorkspace();
+      await reload();
       setMessage(`Saved citation lists for ${result.publications} publications and found ${result.citationEdges} links within your corpus.`);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Citation collection failed");
     } finally {
       setCollectingCitations(false);
     }
-  }
-
-  function replacePublication(publication: Publication) {
-    setWorkspace((current) => ({
-      ...current,
-      publications: current.publications.map((item) => (
-        item.id === publication.id ? publication : item
-      ))
-    }));
   }
 
   if (loading) {
@@ -289,7 +264,20 @@ export function AdminWorkspace() {
           </label>
           <BibtexImportRow importing={importing} disabled={importing} onImport={importBibtex} />
         </div>
+        {profileError && (
+          <p className="form-error">
+            <AlertTriangle size={16} /> {profileError}
+          </p>
+        )}
+      </section>
 
+      <section className="profile-panel">
+        <div className="panel-heading compact">
+          <div>
+            <h2>Imported publications</h2>
+            <p>Edit metadata and attach a PDF when the import did not recover one.</p>
+          </div>
+        </div>
         <div className="profile-actions">
           <button
             className="danger-action"
@@ -310,22 +298,12 @@ export function AdminWorkspace() {
             Collect & save citations
           </button>
         </div>
-
         {message && <p className="form-success">{message}</p>}
-        {(error || workspace.error) && (
+        {(error || workspaceError) && (
           <p className="form-error">
-            <AlertTriangle size={16} /> {error ?? workspace.error}
+            <AlertTriangle size={16} /> {error ?? workspaceError}
           </p>
         )}
-      </section>
-
-      <section className="profile-panel">
-        <div className="panel-heading compact">
-          <div>
-            <h2>Imported publications</h2>
-            <p>Edit metadata and attach a PDF when the import did not recover one.</p>
-          </div>
-        </div>
         <PublicationsTable publications={workspace.publications} onUpdated={replacePublication} />
       </section>
     </main>
