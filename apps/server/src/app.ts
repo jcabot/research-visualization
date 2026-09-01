@@ -3,7 +3,7 @@ import express from "express";
 import type { ErrorRequestHandler, Request, RequestHandler } from "express";
 import rateLimit from "express-rate-limit";
 import multer from "multer";
-import { publicationSchema } from "@research-vis/schema";
+import { isValidOrcid, publicationSchema } from "@research-vis/schema";
 import type { Publication, ResearcherProfile } from "@research-vis/schema";
 import { z } from "zod";
 
@@ -44,6 +44,7 @@ const publicationUpdateSchema = publicationSchema.pick({
   type: true,
   subtype: true,
   doi: true,
+  citation_count: true,
   abstract: true,
   keywords: true,
   funding: true
@@ -442,6 +443,12 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
 }
 
 function validateProfileUpdate(update: Partial<ResearcherProfile>): void {
+  if (update.orcid !== undefined && !isValidOrcid(update.orcid)) {
+    throw new ImportError(
+      "ORCID must be empty or a valid ORCID iD (0000-0000-0000-000X)",
+      400
+    );
+  }
   if (update.scholarUrl) {
     validateScholarProfileUrl(update.scholarUrl);
   }
