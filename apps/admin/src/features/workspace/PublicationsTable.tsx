@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import {
   AlertTriangle,
@@ -22,6 +22,17 @@ const PUBLICATION_TYPES: PublicationType[] = [
   "unknown"
 ];
 
+export type PublicationSortKey =
+  | "title"
+  | "authors"
+  | "year"
+  | "venue"
+  | "type"
+  | "doi"
+  | "citation_count";
+
+export type SortDirection = "asc" | "desc";
+
 type Draft = {
   title: string;
   authors: string;
@@ -29,6 +40,7 @@ type Draft = {
   venue: string;
   type: PublicationType;
   doi: string;
+  citationCount: string;
 };
 
 type PublicationsTableProps = {
@@ -45,12 +57,17 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadTarget, setUploadTarget] = useState<string | null>(null);
   const [minimumCitations, setMinimumCitations] = useState(0);
-  const displayedPublications = publications.filter((publication) => publication.citation_count >= minimumCitations);
+  const [sortKey, setSortKey] = useState<PublicationSortKey>("year");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+  const displayedPublications = useMemo(() => {
+    const filtered = publications.filter((publication) => publication.citation_count >= minimumCitations);
+    return sortPublications(filtered, sortKey, sortDirection);
+  }, [publications, minimumCitations, sortKey, sortDirection]);
 
   if (publications.length === 0) {
     return (
       <p className="empty-table">
-        No imported publications yet. Save a Scholar profile, then run import.
+        No imported publications yet. Import a BibTeX file to get started.
       </p>
     );
   }
@@ -64,13 +81,23 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
       year: String(publication.year),
       venue: publication.venue ?? "",
       type: publication.type,
-      doi: publication.doi ?? ""
+      doi: publication.doi ?? "",
+      citationCount: String(publication.citation_count)
     });
   }
 
   function cancelEdit() {
     setEditingId(null);
     setDraft(null);
+  }
+
+  function toggleSort(column: PublicationSortKey) {
+    if (sortKey === column) {
+      setSortDirection((current) => (current === "asc" ? "desc" : "asc"));
+      return;
+    }
+    setSortKey(column);
+    setSortDirection(column === "year" || column === "citation_count" ? "desc" : "asc");
   }
 
   async function saveEdit(event: FormEvent, publicationId: string) {
@@ -81,6 +108,11 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
     const year = Number(draft.year);
     if (!Number.isInteger(year) || year < 1800 || year > 2200) {
       setError("Year must be an integer between 1800 and 2200");
+      return;
+    }
+    const citationCount = Number(draft.citationCount);
+    if (!Number.isInteger(citationCount) || citationCount < 0) {
+      setError("Citations must be a non-negative integer");
       return;
     }
     const authors = draft.authors.split(",").map((author) => author.trim()).filter(Boolean);
@@ -101,7 +133,8 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
             year,
             venue: draft.venue.trim() || undefined,
             type: draft.type,
-            doi: draft.doi.trim() || null
+            doi: draft.doi.trim() || null,
+            citation_count: citationCount
           }
         }
       );
@@ -150,7 +183,15 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
 
   return (
     <div className="publications-table-wrap">
-      <label className="citation-filter">Minimum citations <input type="number" min={0} value={minimumCitations} onChange={(event) => setMinimumCitations(Math.max(0, Number(event.target.value) || 0))} /></label>
+      <label className="citation-filter">
+        Show only publications with this minimal number of citations
+        <input
+          type="number"
+          min={0}
+          value={minimumCitations}
+          onChange={(event) => setMinimumCitations(Math.max(0, Number(event.target.value) || 0))}
+        />
+      </label>
       <input
         ref={fileInputRef}
         type="file"
@@ -166,13 +207,13 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
       <table className="publications-table">
         <thead>
           <tr>
-            <th>Title</th>
-            <th>Authors</th>
-            <th>Year</th>
-            <th>Venue</th>
-            <th>Type</th>
-            <th>DOI</th>
-            <th>Citations</th>
+            <SortableHeader label="Title" column="title" sortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+            <SortableHeader label="Authors" column="authors" sortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+            <SortableHeader label="Year" column="year" sortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+            <SortableHeader label="Venue" column="venue" sortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+            <SortableHeader label="Type" column="type" sortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+            <SortableHeader label="DOI" column="doi" sortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+            <SortableHeader label="Citations" column="citation_count" sortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
             <th>PDF</th>
             <th>Actions</th>
           </tr>
@@ -240,6 +281,16 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
                           onChange={(event) => setDraft({ ...draft, doi: event.target.value })}
                         />
                       </label>
+                      <label>
+                        <span>Citations</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={draft.citationCount}
+                          onChange={(event) => setDraft({ ...draft, citationCount: event.target.value })}
+                          required
+                        />
+                      </label>
                       <div className="edit-actions">
                         <button className="primary-action" type="submit" disabled={savingId === publication.id}>
                           {savingId === publication.id ? <Loader2 size={16} className="spin" /> : <Save size={16} />}
@@ -285,6 +336,33 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
   );
 }
 
+function SortableHeader({
+  label,
+  column,
+  sortKey,
+  sortDirection,
+  onSort
+}: {
+  label: string;
+  column: PublicationSortKey;
+  sortKey: PublicationSortKey;
+  sortDirection: SortDirection;
+  onSort: (column: PublicationSortKey) => void;
+}) {
+  const active = sortKey === column;
+  const ariaSort = active ? (sortDirection === "asc" ? "ascending" : "descending") : "none";
+  return (
+    <th className="sortable" aria-sort={ariaSort}>
+      <button type="button" onClick={() => onSort(column)}>
+        {label}
+        <span className="sort-indicator" aria-hidden="true">
+          {active ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}
+        </span>
+      </button>
+    </th>
+  );
+}
+
 function PdfCell({
   publication,
   uploading,
@@ -323,4 +401,42 @@ function PdfCell({
 
 export function hasRecoveredPdf(publication: Publication): boolean {
   return Boolean(publication.files.pdf || publication.statuses.pdf === "uploaded");
+}
+
+export function comparePublications(a: Publication, b: Publication, key: PublicationSortKey): number {
+  switch (key) {
+    case "title":
+      return a.title.localeCompare(b.title);
+    case "authors":
+      return a.authors.join(", ").localeCompare(b.authors.join(", "));
+    case "year":
+      return a.year - b.year;
+    case "venue":
+      return (a.venue ?? "").localeCompare(b.venue ?? "");
+    case "type":
+      return a.type.localeCompare(b.type);
+    case "doi":
+      return (a.doi ?? "").localeCompare(b.doi ?? "");
+    case "citation_count":
+      return a.citation_count - b.citation_count;
+    default: {
+      const exhaustive: never = key;
+      return exhaustive;
+    }
+  }
+}
+
+export function sortPublications(
+  publications: Publication[],
+  key: PublicationSortKey,
+  direction: SortDirection
+): Publication[] {
+  const multiplier = direction === "asc" ? 1 : -1;
+  return [...publications].sort((left, right) => {
+    const compared = comparePublications(left, right, key);
+    if (compared !== 0) {
+      return compared * multiplier;
+    }
+    return left.id.localeCompare(right.id);
+  });
 }

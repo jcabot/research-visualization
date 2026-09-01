@@ -321,6 +321,10 @@ input {
   background: white;
 }
 
+input[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
 .process-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -496,6 +500,33 @@ code {
   flex-wrap: wrap;
 }
 
+.panel-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.save-status.is-saved {
+  color: var(--green);
+}
+
+.field-error {
+  display: block;
+  margin-top: 6px;
+  color: var(--red);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
 .danger-action {
   min-height: 40px;
   border-radius: 8px;
@@ -511,11 +542,17 @@ code {
 }
 
 .citation-filter {
-  width: min(220px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: min(36rem, 100%);
   margin: 0 0 12px;
+  font-weight: 600;
 }
 
 .citation-filter input {
+  width: 8rem;
   min-height: 36px;
 }
 
@@ -544,6 +581,35 @@ code {
   color: var(--muted);
   font-size: 0.78rem;
   text-transform: uppercase;
+}
+
+.publications-table th.sortable {
+  padding: 0;
+}
+
+.publications-table th.sortable button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+
+.publications-table th.sortable button:hover {
+  color: var(--ink);
+}
+
+.publications-table th.sortable .sort-indicator {
+  opacity: 0.7;
+  font-size: 0.85em;
 }
 
 .edit-grid {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -6,6 +6,11 @@ import {
   Loader2,
   Trash2
 } from "lucide-react";
+import {
+  isValidOptionalHttpUrl,
+  isValidOrcid,
+  isValidScholarProfileUrl
+} from "@research-vis/schema";
 import type { Publication, ResearcherProfile, Workspace } from "@research-vis/schema";
 
 import { api, ApiError } from "../api/client";
@@ -19,6 +24,14 @@ type ImportResult = {
   total: number;
 };
 
+type SaveStatus = "idle" | "saving" | "saved";
+
+type FieldErrors = {
+  orcid: string | null;
+  scholarUrl: string | null;
+  homepage: string | null;
+};
+
 const emptyProfile: ResearcherProfile = {
   name: "",
   scholarUrl: "",
@@ -26,21 +39,32 @@ const emptyProfile: ResearcherProfile = {
   homepage: ""
 };
 
+const emptyFieldErrors: FieldErrors = {
+  orcid: null,
+  scholarUrl: null,
+  homepage: null
+};
+
 export function AdminWorkspace() {
   const [workspace, setWorkspace] = useState<Workspace>(createEmptyWorkspace());
   const [profileDraft, setProfileDraft] = useState<ResearcherProfile>(emptyProfile);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>(emptyFieldErrors);
   const [loading, setLoading] = useState(true);
-  const [savingProfile, setSavingProfile] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [collectingCitations, setCollectingCitations] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const draftRef = useRef(profileDraft);
+  const saveTimerRef = useRef<number | null>(null);
 
   const loadWorkspace = useCallback(async () => {
     const next = await api<Workspace>("/api/workspace");
     setWorkspace(next);
     setProfileDraft(next.profile);
+    draftRef.current = next.profile;
+    setFieldErrors(validateProfileFields(next.profile));
   }, []);
 
   useEffect(() => {
@@ -62,21 +86,64 @@ export function AdminWorkspace() {
     };
   }, [loadWorkspace]);
 
-  async function saveProfile() {
-    setSavingProfile(true);
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
+
+  function updateProfile(patch: Partial<ResearcherProfile>) {
+    const next = { ...profileDraft, ...patch };
+    draftRef.current = next;
+    setProfileDraft(next);
+    const nextErrors = validateProfileFields(next);
+    setFieldErrors(nextErrors);
+    scheduleSave(next, nextErrors);
+  }
+
+  function scheduleSave(draft: ResearcherProfile, errors: FieldErrors) {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (!canSaveProfile(errors)) {
+      return;
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      void persistProfile(draft);
+    }, 450);
+  }
+
+  async function persistProfile(draft: ResearcherProfile) {
+    if (!canSaveProfile(validateProfileFields(draft))) {
+      return;
+    }
+    setSaveStatus("saving");
     setError(null);
     try {
       const result = await api<{ profile: ResearcherProfile }>("/api/workspace/profile", {
         method: "PUT",
-        body: profileDraft
+        body: draft
       });
       setWorkspace((current) => ({ ...current, profile: result.profile }));
-      setProfileDraft(result.profile);
-      setMessage("Profile saved");
+      setSaveStatus("saved");
     } catch (caught) {
+      setSaveStatus("idle");
       setError(caught instanceof ApiError ? caught.message : "Could not save profile");
-    } finally {
-      setSavingProfile(false);
+    }
+  }
+
+  async function flushSave() {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const draft = draftRef.current;
+    if (canSaveProfile(validateProfileFields(draft))) {
+      await persistProfile(draft);
     }
   }
 
@@ -98,24 +165,37 @@ export function AdminWorkspace() {
   }
 
   async function importBibtex(file: File) {
-    setImporting(true); setError(null); setMessage(null);
+    setImporting(true);
+    setError(null);
+    setMessage(null);
     try {
-      const form = new FormData(); form.append("bibtex", file);
+      await flushSave();
+      const form = new FormData();
+      form.append("bibtex", file);
       const result = await api<ImportResult>("/api/imports/bibtex", { method: "POST", body: form });
       await loadWorkspace();
       setMessage(`Imported ${result.imported} BibTeX publication${result.imported === 1 ? "" : "s"}; ${result.existing} already stored.`);
-    } catch (caught) { setError(caught instanceof ApiError ? caught.message : "BibTeX import failed"); }
-    finally { setImporting(false); }
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "BibTeX import failed");
+    } finally {
+      setImporting(false);
+    }
   }
 
   async function collectCitations() {
-    setCollectingCitations(true); setError(null); setMessage(null);
+    setCollectingCitations(true);
+    setError(null);
+    setMessage(null);
     try {
+      await flushSave();
       const result = await api<{ publications: number; citationEdges: number }>("/api/imports/citations", { method: "POST" });
       await loadWorkspace();
       setMessage(`Saved citation lists for ${result.publications} publications and found ${result.citationEdges} links within your corpus.`);
-    } catch (caught) { setError(caught instanceof ApiError ? caught.message : "Citation collection failed"); }
-    finally { setCollectingCitations(false); }
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "Citation collection failed");
+    } finally {
+      setCollectingCitations(false);
+    }
   }
 
   function replacePublication(publication: Publication) {
@@ -149,12 +229,16 @@ export function AdminWorkspace() {
           <div>
             <h2>Researcher profile</h2>
             <p>
-              Save the Google Scholar profile for citation collection. Publications are imported exclusively from the full BibTeX export below.
+              Changes save automatically. The Google Scholar profile is used for citation collection.
+              Publications are imported exclusively from the full BibTeX export below.
             </p>
           </div>
-          <span className="status-pill">
-            {workspace.publications.length} publication{workspace.publications.length === 1 ? "" : "s"}
-          </span>
+          <div className="panel-status">
+            <SaveStatusLabel status={saveStatus} />
+            <span className="status-pill">
+              {workspace.publications.length} publication{workspace.publications.length === 1 ? "" : "s"}
+            </span>
+          </div>
         </div>
 
         <div className="profile-grid">
@@ -163,7 +247,8 @@ export function AdminWorkspace() {
             <input
               placeholder="Jane Doe"
               value={profileDraft.name}
-              onChange={(event) => setProfileDraft({ ...profileDraft, name: event.target.value })}
+              onChange={(event) => updateProfile({ name: event.target.value })}
+              onBlur={() => void flushSave()}
             />
           </label>
           <label>
@@ -171,16 +256,22 @@ export function AdminWorkspace() {
             <input
               placeholder="0000-0002-1825-0097"
               value={profileDraft.orcid}
-              onChange={(event) => setProfileDraft({ ...profileDraft, orcid: event.target.value })}
+              aria-invalid={Boolean(fieldErrors.orcid)}
+              onChange={(event) => updateProfile({ orcid: event.target.value })}
+              onBlur={() => void flushSave()}
             />
+            {fieldErrors.orcid && <span className="field-error">{fieldErrors.orcid}</span>}
           </label>
           <label>
             <span>Homepage</span>
             <input
               placeholder="https://example.com"
               value={profileDraft.homepage}
-              onChange={(event) => setProfileDraft({ ...profileDraft, homepage: event.target.value })}
+              aria-invalid={Boolean(fieldErrors.homepage)}
+              onChange={(event) => updateProfile({ homepage: event.target.value })}
+              onBlur={() => void flushSave()}
             />
+            {fieldErrors.homepage && <span className="field-error">{fieldErrors.homepage}</span>}
           </label>
         </div>
 
@@ -190,17 +281,16 @@ export function AdminWorkspace() {
             <input
               placeholder="https://scholar.google.com/citations?user=..."
               value={profileDraft.scholarUrl}
-              onChange={(event) => setProfileDraft({ ...profileDraft, scholarUrl: event.target.value })}
+              aria-invalid={Boolean(fieldErrors.scholarUrl)}
+              onChange={(event) => updateProfile({ scholarUrl: event.target.value })}
+              onBlur={() => void flushSave()}
             />
+            {fieldErrors.scholarUrl && <span className="field-error">{fieldErrors.scholarUrl}</span>}
           </label>
-          <BibtexImportRow importing={importing} disabled={importing || savingProfile} onImport={importBibtex} />
+          <BibtexImportRow importing={importing} disabled={importing} onImport={importBibtex} />
         </div>
 
         <div className="profile-actions">
-          <button className="primary-action" type="button" onClick={() => void saveProfile()} disabled={savingProfile}>
-            {savingProfile ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />}
-            Save profile
-          </button>
           <button
             className="danger-action"
             type="button"
@@ -210,7 +300,12 @@ export function AdminWorkspace() {
             {deleting ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />}
             Delete imported data
           </button>
-          <button className="secondary-action" type="button" onClick={() => void collectCitations()} disabled={collectingCitations || importing || workspace.publications.length === 0}>
+          <button
+            className="secondary-action"
+            type="button"
+            onClick={() => void collectCitations()}
+            disabled={collectingCitations || importing || workspace.publications.length === 0}
+          >
             {collectingCitations ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
             Collect & save citations
           </button>
@@ -235,6 +330,47 @@ export function AdminWorkspace() {
       </section>
     </main>
   );
+}
+
+function validateProfileFields(draft: ResearcherProfile): FieldErrors {
+  return {
+    orcid: isValidOrcid(draft.orcid)
+      ? null
+      : "Enter a valid ORCID (0000-0000-0000-000X) or leave empty.",
+    scholarUrl: isValidScholarProfileUrl(draft.scholarUrl)
+      ? null
+      : "Enter a Google Scholar profile URL (scholar.google…/citations?user=…) or leave empty.",
+    homepage: isValidOptionalHttpUrl(draft.homepage)
+      ? null
+      : "Enter a valid http(s) URL or leave empty."
+  };
+}
+
+function canSaveProfile(errors: FieldErrors): boolean {
+  return errors.orcid === null && errors.scholarUrl === null && errors.homepage === null;
+}
+
+function SaveStatusLabel({ status }: { status: SaveStatus }) {
+  switch (status) {
+    case "saving":
+      return (
+        <span className="save-status">
+          <Loader2 size={14} className="spin" /> Saving…
+        </span>
+      );
+    case "saved":
+      return (
+        <span className="save-status is-saved">
+          <CheckCircle2 size={14} /> Saved
+        </span>
+      );
+    case "idle":
+      return null;
+    default: {
+      const exhaustive: never = status;
+      return exhaustive;
+    }
+  }
 }
 
 function BibtexImportRow({ importing, disabled, onImport }: { importing: boolean; disabled: boolean; onImport: (file: File) => void }) {

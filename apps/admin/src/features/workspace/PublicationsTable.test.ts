@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Publication } from "@research-vis/schema";
 
-import { hasRecoveredPdf } from "./PublicationsTable";
+import { hasRecoveredPdf, sortPublications } from "./PublicationsTable";
 
 describe("hasRecoveredPdf", () => {
   it("treats uploaded files as recovered and source-only URLs as not recovered", () => {
@@ -16,6 +16,18 @@ describe("hasRecoveredPdf", () => {
 
     expect(hasRecoveredPdf(uploaded)).toBe(true);
     expect(hasRecoveredPdf(linkedOnly)).toBe(false);
+  });
+});
+
+describe("sortPublications", () => {
+  it("sorts numeric and text columns in either direction", () => {
+    const older = publication({ id: "a", title: "Beta", year: 2020, citation_count: 3 });
+    const newer = publication({ id: "b", title: "Alpha", year: 2024, citation_count: 1 });
+
+    expect(sortPublications([older, newer], "year", "desc").map((item) => item.id)).toEqual(["b", "a"]);
+    expect(sortPublications([older, newer], "year", "asc").map((item) => item.id)).toEqual(["a", "b"]);
+    expect(sortPublications([older, newer], "title", "asc").map((item) => item.id)).toEqual(["b", "a"]);
+    expect(sortPublications([older, newer], "citation_count", "desc").map((item) => item.id)).toEqual(["a", "b"]);
   });
 });
 
