@@ -56,7 +56,7 @@ describe("server API", () => {
     await firstAgent
       .put("/api/workspace/profile")
       .set("x-csrf-token", first.csrfToken)
-      .send({ name: "Private Researcher", orcid: "0000-0001" })
+      .send({ name: "Private Researcher", orcid: "0000-0002-1825-0097" })
       .expect(200);
 
     const firstWorkspace = await firstAgent.get("/api/workspace").expect(200);
@@ -64,6 +64,7 @@ describe("server API", () => {
     expect(firstWorkspace.body.profile.name).toBe("Private Researcher");
     expect(secondWorkspace.body.profile.name).toBe("");
     expect(secondWorkspace.body.profile.orcid).toBe("");
+    expect(firstWorkspace.body.profile.orcid).toBe("0000-0002-1825-0097");
   });
 
   it("validates and persists profile updates", async () => {
@@ -94,6 +95,22 @@ describe("server API", () => {
     });
     expect(workspace.body.profile).not.toHaveProperty("dblpUrl");
     expect(workspace.body).not.toHaveProperty("workspaceFolderHandle");
+
+    await agent
+      .put("/api/workspace/profile")
+      .set("x-csrf-token", csrfToken)
+      .send({ orcid: "0000-0001" })
+      .expect(400);
+    await agent
+      .put("/api/workspace/profile")
+      .set("x-csrf-token", csrfToken)
+      .send({ orcid: "0000-0002-1825-0097" })
+      .expect(200);
+    await agent
+      .put("/api/workspace/profile")
+      .set("x-csrf-token", csrfToken)
+      .send({ orcid: "" })
+      .expect(200);
   });
 
   it("imports incrementally then clears analysis data while retaining the profile", async () => {
@@ -159,6 +176,17 @@ describe("server API", () => {
       .set("x-csrf-token", csrfToken)
       .send({ title: "Manual title" })
       .expect(200);
+    const cited = await agent
+      .patch(`/api/workspace/publications/${publicationId}`)
+      .set("x-csrf-token", csrfToken)
+      .send({ citation_count: 42 })
+      .expect(200);
+    expect(cited.body.publication.citation_count).toBe(42);
+    await agent
+      .patch(`/api/workspace/publications/${publicationId}`)
+      .set("x-csrf-token", csrfToken)
+      .send({ citation_count: -1 })
+      .expect(400);
 
     const pdf = Buffer.from("%PDF-1.7\nfixture\n%%EOF");
     await agent

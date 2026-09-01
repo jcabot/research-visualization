@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { CitationGraph, PackageManifest, PackageValidationResult, Publication, ResearcherDataset } from "@research-vis/schema";
 
-export type ViewId = "dashboard" | "publications" | "timeline" | "keywords" | "graph";
+export type ViewId = "dashboard" | "graph";
 
 export type Filters = {
   years: number[];

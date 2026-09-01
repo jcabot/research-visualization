@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 
 import { load } from "cheerio";
 import type { CheerioAPI } from "cheerio";
+import { decodeBibtexText } from "@research-vis/schema";
 import type { CitationRecord, Publication } from "@research-vis/schema";
+
+export { decodeBibtexText };
 
 export type MergeResult = {
   publications: Publication[];
@@ -287,7 +290,7 @@ function parseCitationCount(value: string): number {
 }
 
 function cleanBibtex(value: string): string {
-  return value.replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
+  return decodeBibtexText(value);
 }
 
 function bibtexType(entry: string): Publication["type"] {

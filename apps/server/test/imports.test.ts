@@ -4,6 +4,7 @@ import type { Publication } from "@research-vis/schema";
 import { describe, expect, it } from "vitest";
 
 import {
+  decodeBibtexText,
   mergePublications,
   normalizeDoi,
   parseBibtex,
@@ -26,6 +27,21 @@ describe("profile import parsers", () => {
       title: "A BibTeX Paper", year: 2024, type: "conference", doi: "10.1000/example",
       authors: ["Smith, Alex", "Doe, Jane"]
     });
+  });
+
+  it("decodes LaTeX accents in BibTeX names before stripping braces", () => {
+    expect(decodeBibtexText("Marco-Sim{\\'o}")).toBe("Marco-Simó");
+    expect(decodeBibtexText("Sim\\'o, Marco")).toBe("Simó, Marco");
+    expect(decodeBibtexText("M{\\\"u}ller")).toBe("Müller");
+    expect(decodeBibtexText("{\\c{c}}a va")).toBe("ça va");
+
+    const publications = parseBibtex(`@article{simo,
+      title = {Accented Names},
+      author = {Sim{\\'o}, Marco and M{\\"u}ller, G{\\"u}nther},
+      year = {2021},
+      journal = {Example}
+    }`, "https://scholar.google.com/citations?user=abc");
+    expect(publications[0].authors).toEqual(["Simó, Marco", "Müller, Günther"]);
   });
 
   it("parses Scholar profile rows and stable detail/PDF URLs", async () => {
