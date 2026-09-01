@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { decodeBibtexText, isSameAuthor } from "@research-vis/schema";
 import type { CitationGraph, Publication } from "@research-vis/schema";
 
 export function useIncomingCounts(edges: CitationGraph["edges"]): Map<string, number> {
@@ -35,20 +36,27 @@ export function useKeywordFrequency(publications: Publication[]): { label: strin
   }, [publications]);
 }
 
-export function useCoauthorFrequency(publications: Publication[], researcherName: string): { name: string; count: number }[] {
-  return useMemo(() => {
-    const freq = new Map<string, number>();
-    for (const pub of publications) {
-      for (const author of pub.authors) {
-        if (author.toLowerCase() !== researcherName.toLowerCase()) {
-          freq.set(author, (freq.get(author) ?? 0) + 1);
-        }
+export function coauthorFrequency(publications: Publication[], researcherName: string): { name: string; count: number }[] {
+  const freq = new Map<string, number>();
+  for (const pub of publications) {
+    for (const author of pub.authors) {
+      const name = decodeBibtexText(author);
+      if (isSameAuthor(name, researcherName)) {
+        continue;
       }
+      freq.set(name, (freq.get(name) ?? 0) + 1);
     }
-    return [...freq.entries()]
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count);
-  }, [publications, researcherName]);
+  }
+  return [...freq.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
+export function useCoauthorFrequency(publications: Publication[], researcherName: string): { name: string; count: number }[] {
+  return useMemo(
+    () => coauthorFrequency(publications, researcherName),
+    [publications, researcherName]
+  );
 }
 
 export function usePublicationsByYear(publications: Publication[]): { year: number; count: number }[] {

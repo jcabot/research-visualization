@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { X, FileText, ExternalLink } from "lucide-react";
+import { decodeBibtexText } from "@research-vis/schema";
 import { useAppContext } from "../store";
 
 export function DetailPanel() {
@@ -40,7 +41,7 @@ export function DetailPanel() {
 
         <div className="detail-section">
           <label>Authors</label>
-          <p>{pub.authors.join(", ")}</p>
+          <p>{pub.authors.map((author) => decodeBibtexText(author)).join(", ")}</p>
         </div>
 
         {pub.venue && (

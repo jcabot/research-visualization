@@ -3,11 +3,9 @@ import {
   AlertCircle,
   BarChart3,
   BookOpen,
-  Clock,
   FolderOpen,
   Network,
   RefreshCw,
-  Sparkles,
 } from "lucide-react";
 import { loadSamplePackage, loadPackageFromFolder } from "./packageLoader";
 import {
@@ -20,9 +18,6 @@ import {
   type ViewId,
 } from "./store";
 import { Dashboard } from "./views/Dashboard";
-import { Publications } from "./views/Publications";
-import { Timeline } from "./views/Timeline";
-import { KeywordExplorer } from "./views/KeywordExplorer";
 import { CitationGraph } from "./views/CitationGraph";
 import { FilterSidebar } from "./views/FilterSidebar";
 import { DetailPanel } from "./views/DetailPanel";
@@ -31,9 +26,6 @@ import { LandingScreen } from "./views/LandingScreen";
 
 const TABS: { id: ViewId; label: string; icon: typeof BarChart3 }[] = [
   { id: "dashboard", label: "Dashboard", icon: BarChart3 },
-  { id: "publications", label: "Publications", icon: BookOpen },
-  { id: "timeline", label: "Timeline", icon: Clock },
-  { id: "keywords", label: "Keywords", icon: Sparkles },
   { id: "graph", label: "Citation Graph", icon: Network },
 ];
 
@@ -161,7 +153,7 @@ export function App() {
             <p className="eyebrow">Read-only visualizer</p>
             <h1>{data.manifest.researcher.name}</h1>
             <p className="hero-copy">
-              Interactive exploration of publications, keywords, funding, and citation dependencies.
+              Interactive exploration of publications, funding, and citation dependencies.
             </p>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexShrink: 0 }}>
@@ -211,11 +203,7 @@ export function App() {
         <div className="app-layout">
           <FilterSidebar />
           <div className="view-content">
-            {activeView === "dashboard" && <Dashboard />}
-            {activeView === "publications" && <Publications />}
-            {activeView === "timeline" && <Timeline />}
-            {activeView === "keywords" && <KeywordExplorer />}
-            {activeView === "graph" && <CitationGraph />}
+            <ActiveView view={activeView} />
           </div>
         </div>
       </main>
@@ -223,4 +211,17 @@ export function App() {
       {selectedPublicationId && <DetailPanel />}
     </AppContext.Provider>
   );
+}
+
+function ActiveView({ view }: { view: ViewId }) {
+  switch (view) {
+    case "dashboard":
+      return <Dashboard />;
+    case "graph":
+      return <CitationGraph />;
+    default: {
+      const exhaustive: never = view;
+      return exhaustive;
+    }
+  }
 }

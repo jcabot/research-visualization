@@ -5,9 +5,7 @@ import { useAppContext, applyFilters } from "../store";
 import {
   usePublicationsByYear,
   usePublicationsByType,
-  useKeywordFrequency,
   useCoauthorFrequency,
-  useIncomingCounts,
 } from "../hooks";
 
 const TYPE_COLORS: Record<string, string> = {
@@ -24,9 +22,7 @@ export function Dashboard() {
   const pubs = applyFilters(data.dataset.publications, filters);
   const byYear = usePublicationsByYear(pubs);
   const byType = usePublicationsByType(pubs);
-  const keywords = useKeywordFrequency(pubs);
   const coauthors = useCoauthorFrequency(pubs, data.dataset.researcher.name);
-  const incoming = useIncomingCounts(data.graph.edges);
 
   const totalKeywords = new Set(pubs.flatMap((p) => p.keywords.map((k) => k.label))).size;
   const pdfsAvailable = pubs.filter((p) => p.statuses?.pdf === "downloaded" || p.statuses?.pdf === "uploaded" || p.statuses?.pdf === "found").length;
@@ -78,25 +74,12 @@ export function Dashboard() {
         </div>
 
         <div className="chart-card">
-          <h3>Top 10 keywords</h3>
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={keywords.slice(0, 10)} layout="vertical">
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
-              <XAxis type="number" allowDecimals={false} tick={{ fontSize: 12 }} />
-              <YAxis dataKey="label" type="category" width={120} tick={{ fontSize: 11 }} />
-              <Tooltip />
-              <Bar dataKey="count" fill="var(--blue)" radius={[0, 4, 4, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-        <div className="chart-card">
           <h3>Top 10 coauthors</h3>
           <ResponsiveContainer width="100%" height={280}>
             <BarChart data={coauthors.slice(0, 10)} layout="vertical">
               <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
               <XAxis type="number" allowDecimals={false} tick={{ fontSize: 12 }} />
-              <YAxis dataKey="name" type="category" width={120} tick={{ fontSize: 11 }} />
+              <YAxis dataKey="name" type="category" width={160} tick={{ fontSize: 11 }} />
               <Tooltip />
               <Bar dataKey="count" fill="var(--amber)" radius={[0, 4, 4, 0]} />
             </BarChart>
