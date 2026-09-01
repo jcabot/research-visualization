@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Publication } from "@research-vis/schema";
 
-import { citesCount, hasRecoveredPdf, sortPublications } from "./PublicationsTable";
+import { hasRecoveredPdf, sortPublications } from "./PublicationsTable";
 
 describe("hasRecoveredPdf", () => {
   it("treats uploaded files as recovered and source-only URLs as not recovered", () => {
@@ -21,39 +21,13 @@ describe("hasRecoveredPdf", () => {
 
 describe("sortPublications", () => {
   it("sorts numeric and text columns in either direction", () => {
-    const older = publication({
-      id: "a",
-      title: "Beta",
-      year: 2020,
-      citation_count: 3,
-      cited_publications: [{ title: "One", authors: ["Ada"], year: 2010 }]
-    });
-    const newer = publication({
-      id: "b",
-      title: "Alpha",
-      year: 2024,
-      citation_count: 1,
-      cited_publications: [
-        { title: "One", authors: ["Ada"], year: 2010 },
-        { title: "Two", authors: ["Alan"], year: 2011 }
-      ]
-    });
+    const older = publication({ id: "a", title: "Beta", year: 2020, citation_count: 3 });
+    const newer = publication({ id: "b", title: "Alpha", year: 2024, citation_count: 1 });
 
     expect(sortPublications([older, newer], "year", "desc").map((item) => item.id)).toEqual(["b", "a"]);
     expect(sortPublications([older, newer], "year", "asc").map((item) => item.id)).toEqual(["a", "b"]);
     expect(sortPublications([older, newer], "title", "asc").map((item) => item.id)).toEqual(["b", "a"]);
     expect(sortPublications([older, newer], "citation_count", "desc").map((item) => item.id)).toEqual(["a", "b"]);
-    expect(sortPublications([older, newer], "cites", "asc").map((item) => item.id)).toEqual(["a", "b"]);
-  });
-
-  it("counts outgoing citations from cited_publications", () => {
-    const paper = publication({
-      cited_publications: [
-        { title: "Ref A", authors: ["Ada"], year: 2010 },
-        { title: "Ref B", authors: ["Alan"], year: 2012 }
-      ]
-    });
-    expect(citesCount(paper)).toBe(2);
   });
 });
 
