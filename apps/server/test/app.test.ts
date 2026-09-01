@@ -151,6 +151,38 @@ describe("server API", () => {
     expect(cleared.body.lastImports).toEqual({});
   });
 
+  it("treats duplicate BibTeX entries as file duplicates, not leftover stored papers", async () => {
+    const app = await createApp({ dataDir, jwtSecret: JWT_SECRET });
+    const agent = request.agent(app);
+    const { csrfToken } = await signUp(agent, "bibtex@example.com");
+    const bibtex = [
+      "@article{one, title = {Same Paper}, author = {Cabot, Jordi}, year = {2021}, doi = {10.1000/same}}",
+      "@article{two, title = {Same Paper}, author = {Cabot, Jordi}, year = {2021}, doi = {10.1000/same}}",
+      "@article{three, title = {Other Paper}, author = {Cabot, Jordi}, year = {2020}}"
+    ].join("\n");
+
+    const firstImport = await agent
+      .post("/api/imports/bibtex")
+      .set("x-csrf-token", csrfToken)
+      .attach("bibtex", Buffer.from(bibtex), { filename: "papers.bib", contentType: "text/plain" })
+      .expect(201);
+    expect(firstImport.body).toMatchObject({ imported: 2, existing: 0, duplicates: 1, total: 2 });
+
+    await agent
+      .delete("/api/workspace/publications")
+      .set("x-csrf-token", csrfToken)
+      .expect(200);
+    const afterDelete = await agent.get("/api/workspace").expect(200);
+    expect(afterDelete.body.publications).toEqual([]);
+
+    const secondImport = await agent
+      .post("/api/imports/bibtex")
+      .set("x-csrf-token", csrfToken)
+      .attach("bibtex", Buffer.from(bibtex), { filename: "papers.bib", contentType: "text/plain" })
+      .expect(201);
+    expect(secondImport.body).toMatchObject({ imported: 2, existing: 0, duplicates: 1, total: 2 });
+  });
+
   it("allows safe publication edits and stores PDFs under the authenticated user", async () => {
     const fetcher: typeof fetch = async () => new Response(scholarHtml);
     const app = await createApp({ dataDir, jwtSecret: JWT_SECRET, fetcher });

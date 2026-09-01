@@ -15,12 +15,14 @@ import type { ResearcherProfile, Workspace } from "@research-vis/schema";
 
 import { api, ApiError } from "../api/client";
 import { PublicationsTable } from "../features/workspace/PublicationsTable";
+import { formatBibtexImportMessage } from "../features/workspace/importMessage";
 import { useWorkspaceData } from "../workspace/WorkspaceDataContext";
 
 type ImportResult = {
   source: "bibtex";
   imported: number;
   existing: number;
+  duplicates: number;
   total: number;
 };
 
@@ -158,7 +160,7 @@ export function AdminWorkspace() {
       form.append("bibtex", file);
       const result = await api<ImportResult>("/api/imports/bibtex", { method: "POST", body: form });
       await reload();
-      setMessage(`Imported ${result.imported} BibTeX publication${result.imported === 1 ? "" : "s"}; ${result.existing} already stored.`);
+      setMessage(formatBibtexImportMessage(result));
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "BibTeX import failed");
     } finally {
@@ -364,7 +366,7 @@ function BibtexImportRow({ importing, disabled, onImport }: { importing: boolean
           {importing ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
           Import publications from BibTeX
         </button>
-        <span className="hint">This file replaces the saved publication list. You can edit the imported rows afterwards.</span>
+        <span className="hint">New papers are added to your list. Duplicate entries in the file, and papers already stored, are skipped.</span>
       </div>
     );
   }
