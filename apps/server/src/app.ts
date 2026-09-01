@@ -250,10 +250,10 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
       }));
       const incoming = await fetchScholarPublications(savedUrl, fetcher);
       const runAt = new Date().toISOString();
-      let counts = { imported: 0, existing: 0 };
+      let counts = { imported: 0, existing: 0, duplicates: 0 };
       const updated = await store.updateWorkspace(uid, (current) => {
         const merged = mergePublications(current.publications, incoming);
-        counts = { imported: merged.imported, existing: merged.existing };
+        counts = { imported: merged.imported, existing: merged.existing, duplicates: merged.duplicates };
         return {
           ...current,
           publications: merged.publications,
@@ -261,7 +261,7 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
           error: null,
           collectionLog: [
             ...current.collectionLog,
-            `${runAt}: scholar imported ${merged.imported}, existing ${merged.existing}`
+            `${runAt}: scholar imported ${merged.imported}, existing ${merged.existing}, duplicates ${merged.duplicates}`
           ].slice(-50),
           lastImports: {
             scholar: runAt
@@ -272,6 +272,7 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
         source: "scholar",
         imported: counts.imported,
         existing: counts.existing,
+        duplicates: counts.duplicates,
         total: updated.publications.length,
         lastRun: runAt
       });
@@ -298,13 +299,13 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
       const uid = requiredUid(request);
       const workspace = await store.getWorkspace(uid);
       const incoming = parseBibtex(request.file.buffer.toString("utf8"), workspace.profile.scholarUrl || "https://scholar.google.com");
-      let counts = { imported: 0, existing: 0 };
+      let counts = { imported: 0, existing: 0, duplicates: 0 };
       const updated = await store.updateWorkspace(uid, (current) => {
         const merged = mergePublications(current.publications, incoming);
-        counts = { imported: merged.imported, existing: merged.existing };
+        counts = { imported: merged.imported, existing: merged.existing, duplicates: merged.duplicates };
         return {
           ...current, publications: merged.publications, collectionStatus: "done", error: null,
-          collectionLog: [...current.collectionLog, `${new Date().toISOString()}: BibTeX imported ${merged.imported}, existing ${merged.existing}`].slice(-50)
+          collectionLog: [...current.collectionLog, `${new Date().toISOString()}: BibTeX imported ${merged.imported}, existing ${merged.existing}, duplicates ${merged.duplicates}`].slice(-50)
         };
       });
       response.status(201).json({ source: "bibtex", ...counts, total: updated.publications.length });

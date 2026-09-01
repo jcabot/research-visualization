@@ -11,6 +11,7 @@ export type MergeResult = {
   publications: Publication[];
   imported: number;
   existing: number;
+  duplicates: number;
 };
 
 export function validateScholarProfileUrl(value: string): URL {
@@ -193,6 +194,7 @@ export function mergePublications(
   const publications = structuredClone(existing);
   const byDoi = new Map<string, Publication>();
   const byTitleYear = new Map<string, Publication>();
+  const originalIds = new Set(publications.map((publication) => publication.id));
 
   for (const publication of publications) {
     indexPublication(publication, byDoi, byTitleYear);
@@ -200,11 +202,16 @@ export function mergePublications(
 
   let imported = 0;
   let existingCount = 0;
+  let duplicates = 0;
   for (const candidate of incoming) {
     const match = findMatch(candidate, byDoi, byTitleYear);
     if (match) {
       mergeMissingSourceUrls(match, candidate);
-      existingCount += 1;
+      if (originalIds.has(match.id)) {
+        existingCount += 1;
+      } else {
+        duplicates += 1;
+      }
       continue;
     }
 
@@ -214,7 +221,7 @@ export function mergePublications(
     imported += 1;
   }
 
-  return { publications, imported, existing: existingCount };
+  return { publications, imported, existing: existingCount, duplicates };
 }
 
 export function normalizeDoi(value: string | null | undefined): string | null {

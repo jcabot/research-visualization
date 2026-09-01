@@ -129,6 +129,31 @@ describe("incremental merge", () => {
     expect(result.publications[0].sources.pdf).toBe("https://example.org/cafe.pdf");
     expect(normalizeDoi("doi: 10.1000/Test.")).toBe("10.1000/test");
   });
+
+  it("counts duplicates inside an empty import separately from already stored papers", () => {
+    const first = publication({
+      id: "pub-a",
+      title: "Same Paper",
+      year: 2021,
+      doi: "10.1000/same"
+    });
+    const duplicate = publication({
+      id: "pub-b",
+      title: "Same Paper",
+      year: 2021,
+      doi: "10.1000/same"
+    });
+    const unique = publication({
+      id: "pub-c",
+      title: "Other Paper",
+      year: 2022
+    });
+
+    const result = mergePublications([], [first, duplicate, unique]);
+
+    expect(result).toMatchObject({ imported: 2, existing: 0, duplicates: 1 });
+    expect(result.publications).toHaveLength(2);
+  });
 });
 
 function publication(overrides: Partial<Publication>): Publication {
