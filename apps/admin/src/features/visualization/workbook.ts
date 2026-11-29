@@ -5,6 +5,16 @@ import type { DatasetFolder } from "./folder";
 
 export type WorkbookSource = { folder: DatasetFolder; file: File };
 
+const instructionRows: ReadonlyArray<readonly [string, string]> = [
+  ["This workbook", "Data import reads this file by sheet name. Edit it in Excel, save, then click Refresh folder. Keep one workbook in the folder, and do not rename the header row of any sheet."],
+  ["Add a publication", "On Publications, add a row with a unique bibtex_key, title, authors, year, and publication_type. Separate authors with \" and \". Add the same entry to publications.bib. If that file is newer than this workbook, Data import rebuilds the publication rows from it."],
+  ["Remove a publication", "Delete the row on Publications and delete the same entry from publications.bib. If the .bib file still contains the key and is newer than this workbook, the row returns the next time the folder is read."],
+  ["Change the publication tag", "Set publication_type to book, journal, conference, workshop, demo, or other. book, journal, and conference are shown under those names. workshop, demo, and other are shown as Minor. A conference paper with page_count of 4 or less is also shown as Minor. page_count is the number of pages; leave it blank when it is unknown."],
+  ["Add a PDF and link it", "Save the PDF in this folder and put its path, relative to this workbook, in pdf_path. For example, pdfs/paper.pdf. Save, then click Refresh folder. When pdf_path is empty, a file named pdfs/<bibtex_key>.pdf or <bibtex_key>.pdf is linked when the key uses only letters, numbers, dots, underscores, and hyphens. Recover missing PDFs downloads an open PDF into pdfs/ and links it. It uses a direct PDF address from the bibliography, then the ORCID or Google Scholar profile."],
+  ["Profile", "Profile stores researcher, orcid, and scholar_url. An ORCID looks like 0000-0000-0000-0000. scholar_url is a https://scholar.google.com/citations?user=... address. Data import uses those two values to search for open PDFs."],
+  ["Sheets the app maintains", "Citation links uses citing_key and cited_key. PDF analysis stores cached text for incremental citation analysis. Leave those sheets for Data import."]
+];
+
 const publicationColumns = [
   "bibtex_key", "title", "authors", "year", "publication_type", "venue", "doi",
   "pdf_path", "page_count", "total_citations", "keywords", "abstract", "bibtex", "id", "subtype"
@@ -229,6 +239,7 @@ export async function createPublicationWorkbook(data: VisualizationData, researc
       for (const label of names) labels.addRow([count, label]);
     }
   }
+  writeInstructions(workbook);
   return workbookFile(workbook, options?.template?.name ?? workbookFilename(researcher));
 }
 
@@ -292,5 +303,25 @@ export async function updatePublicationWorkbook(file: File | undefined, research
     && (!file || file.name.toLowerCase() === workbookFilename("").toLowerCase())) {
     filename = workbookFilename(edit.name);
   }
+  writeInstructions(workbook);
   return workbookFile(workbook, filename);
+}
+
+function writeInstructions(workbook: Workbook) {
+  const sheet = replaceSheet(workbook, "Instructions", ["Topic", "What to do"]);
+  sheet.getColumn(1).width = 32;
+  sheet.getColumn(2).width = 110;
+  for (const [topic, text] of instructionRows) {
+    const row = sheet.addRow([topic, text]);
+    row.getCell(1).alignment = { vertical: "top", wrapText: true };
+    row.getCell(2).alignment = { vertical: "top", wrapText: true };
+    row.height = Math.min(96, 30 + Math.ceil(text.length / 90) * 15);
+  }
+  const ordered = [sheet, ...workbook.worksheets.filter((item) => item.id !== sheet.id)];
+  ordered.forEach((item, index) => {
+    (item as Worksheet & { orderNo: number }).orderNo = index;
+  });
+  workbook.views = [{
+    x: 0, y: 0, width: 12000, height: 8000, firstSheet: 0, activeTab: 0, visibility: "visible"
+  }];
 }
