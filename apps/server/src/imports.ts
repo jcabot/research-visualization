@@ -306,18 +306,19 @@ async function rememberOpenAlexPdfs(
   fetcher: typeof fetch,
   remember: (title: string, doi: string | undefined, url: string | undefined) => void
 ): Promise<void> {
-  let cursor = "*";
-  for (let page = 0; page < 5 && cursor; page += 1) {
+  for (let page = 1; page <= 5; page += 1) {
     const url = new URL("https://api.openalex.org/works");
     url.searchParams.set("filter", `authorships.author.orcid:https://orcid.org/${orcid}`);
     url.searchParams.set("per-page", "200");
-    url.searchParams.set("cursor", cursor);
+    url.searchParams.set("page", String(page));
     url.searchParams.set("mailto", "research-atlas@example.com");
-    const response = await fetchUpstream(url, fetcher, "OpenAlex", "application/json");
-    const body = await response.json() as {
-      results?: unknown;
-      meta?: { next_cursor?: string | null };
-    };
+    let response: Response;
+    try {
+      response = await fetchUpstream(url, fetcher, "OpenAlex", "application/json");
+    } catch {
+      break;
+    }
+    const body = await response.json() as { results?: unknown };
     if (!Array.isArray(body.results)) return;
     for (const item of body.results) {
       if (!item || typeof item !== "object") continue;
@@ -336,7 +337,6 @@ async function rememberOpenAlexPdfs(
         pdf
       );
     }
-    cursor = body.meta?.next_cursor ?? "";
     if (body.results.length < 200) break;
   }
 }
@@ -424,10 +424,47 @@ function isPresent(value: string): boolean {
 function isDirectPdfUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    return /\.pdf$/i.test(url.pathname) || url.searchParams.get("format")?.toLowerCase() === "pdf";
+    if (url.protocol !== "https:" || url.username || url.password) return false;
+    if (/\.pdf$/i.test(url.pathname) || url.searchParams.get("format")?.toLowerCase() === "pdf") return true;
+    const host = url.hostname.toLowerCase();
+    return (host === "arxiv.org" || host === "export.arxiv.org") && /^\/pdf\/[^/]+$/i.test(url.pathname);
   } catch {
     return false;
   }
+}
+
+const maxPdfBytes = 25 * 1024 * 1024;
+
+export async function fetchPublicationPdf(value: string, fetcher: typeof fetch = fetch): Promise<Uint8Array> {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ImportError("PDF link is invalid", 400);
+  }
+  if (url.protocol !== "https:" || url.username || url.password) {
+    throw new ImportError("PDF link must be a public HTTPS URL", 400);
+  }
+  const response = await fetchUpstream(url, fetcher, "PDF host", "application/pdf");
+  let finalUrl: URL;
+  try {
+    finalUrl = new URL(response.url || url);
+  } catch {
+    throw new ImportError("PDF link is invalid", 400);
+  }
+  if (finalUrl.protocol !== "https:" || finalUrl.username || finalUrl.password) {
+    throw new ImportError("PDF link must be a public HTTPS URL", 400);
+  }
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxPdfBytes) {
+    throw new ImportError("PDF is larger than 25 MB", 413);
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const header = new TextDecoder().decode(bytes.subarray(0, 1024));
+  if (bytes.byteLength > maxPdfBytes || !header.includes("%PDF-")) {
+    throw new ImportError("The link did not return a PDF", 400);
+  }
+  return bytes;
 }
 
 function isScholarBlockPage($: CheerioAPI, html: string): boolean {

@@ -285,9 +285,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
         try {
           const url = new URL(entry.pdfUrl ?? paper?.sources.pdf ?? discovered.get(entry.key) ?? paper?.files.pdf ?? "");
           if (url.protocol !== "https:" || url.username || url.password) throw new Error("No public PDF URL");
-          const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal });
-          if (!response.ok || Number(response.headers.get("content-length")) > 25 * 1024 * 1024) throw new Error("PDF unavailable");
-          pdf = await response.blob();
+          pdf = await api<Blob>("/api/imports/pdf", { method: "POST", body: { url: url.toString() }, signal });
           if (!await isPdf(pdf)) throw new Error("Invalid PDF");
         } catch {
           signal.throwIfAborted();

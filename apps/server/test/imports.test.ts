@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   decodeBibtexText,
+  fetchPublicationPdf,
   findPdfCandidates,
   mergePublications,
   normalizeDoi,
@@ -164,6 +165,11 @@ describe("incremental merge", () => {
         doi: "https://doi.org/10.1000/example",
         best_oa_location: { pdf_url: "https://example.org/interesting.pdf" },
         open_access: { oa_url: "https://example.org/landing" }
+      }, {
+        display_name: "Archive Copy",
+        doi: "https://doi.org/10.1000/archive",
+        best_oa_location: { pdf_url: "https://arxiv.org/pdf/2605.02384" },
+        open_access: { oa_url: "https://doi.org/10.1000/archive" }
       }],
       meta: { next_cursor: null }
     };
@@ -180,13 +186,30 @@ describe("incremental merge", () => {
     }, [
       { key: "scholar-only", title: "Scholar-only Result" },
       { key: "interesting", title: "Different title", doi: "10.1000/EXAMPLE" },
+      { key: "archive", title: "Archive Copy" },
       { key: "absent", title: "Not in either source" }
     ], fetcher);
 
     expect(pdfs).toEqual([
       { key: "scholar-only", url: "https://example.org/scholar-only.pdf" },
-      { key: "interesting", url: "https://example.org/interesting.pdf" }
+      { key: "interesting", url: "https://example.org/interesting.pdf" },
+      { key: "archive", url: "https://arxiv.org/pdf/2605.02384" }
     ]);
+  });
+
+  it("downloads a public PDF and rejects a link that is not a PDF", async () => {
+    const bytes = new TextEncoder().encode("%PDF-1.4\ntrailer\n%%EOF");
+    const fetcher: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith("/paper.pdf")) {
+        return new Response(bytes, { status: 200, headers: { "content-type": "application/pdf" } });
+      }
+      return new Response("<html>not a pdf</html>", { status: 200, headers: { "content-type": "text/html" } });
+    };
+    const pdf = await fetchPublicationPdf("https://example.org/paper.pdf", fetcher);
+    expect(new TextDecoder().decode(pdf)).toContain("%PDF-");
+    await expect(fetchPublicationPdf("http://example.org/paper.pdf", fetcher)).rejects.toThrow(/HTTPS/);
+    await expect(fetchPublicationPdf("https://example.org/landing", fetcher)).rejects.toThrow(/did not return a PDF/);
   });
 });
 
