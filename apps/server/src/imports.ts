@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { load } from "cheerio";
 import type { CheerioAPI } from "cheerio";
-import { decodeBibtexText } from "@research-vis/schema";
+import { decodeBibtexText, usablePdfWebsites } from "@research-vis/schema";
 import type { CitationRecord, Publication } from "@research-vis/schema";
 
 export { decodeBibtexText };
@@ -263,7 +263,7 @@ export type PdfLookupWork = { key: string; title: string; doi?: string; authors?
 export type PdfCandidate = { key: string; url: string };
 
 export async function findPdfCandidates(
-  profile: { orcid: string; scholarUrl: string },
+  profile: { orcid: string; scholarUrl: string; websites?: string[] },
   works: PdfLookupWork[],
   fetcher: typeof fetch = fetch
 ): Promise<PdfCandidate[]> {
@@ -300,7 +300,18 @@ export async function findPdfCandidates(
     const url = byDoi.get(normalizeDoi(work.doi?.replace(/\\/g, "")) ?? "") ?? byTitle.get(normalizedTitle(work.title));
     if (url) found.set(work.key, url);
   }
-  const missing = works.filter((work) => !found.has(work.key));
+  let missing = works.filter((work) => !found.has(work.key));
+  const websites = acceptedWebsites(profile.websites ?? []);
+  if (missing.length && websites.length) {
+    try {
+      for (const candidate of await findWebsitePdfs(websites, missing, fetcher)) {
+        if (!found.has(candidate.key)) found.set(candidate.key, candidate.url);
+      }
+    } catch {
+      // A personal site is optional when it cannot be read.
+    }
+    missing = missing.filter((work) => !found.has(work.key));
+  }
   if (missing.length) {
     try {
       for (const candidate of await findArxivPdfs(missing, fetcher)) found.set(candidate.key, candidate.url);
@@ -312,6 +323,161 @@ export async function findPdfCandidates(
     const url = found.get(work.key);
     return url ? [{ key: work.key, url }] : [];
   });
+}
+
+const maxWebsitePages = 6;
+const websiteTimeoutMs = 8_000;
+
+function acceptedWebsites(values: readonly string[]): string[] {
+  const websites: string[] = [];
+  for (const value of values) {
+    for (const website of usablePdfWebsites(value)) {
+      if (!websites.includes(website)) websites.push(website);
+      if (websites.length === 5) return websites;
+    }
+  }
+  return websites;
+}
+
+async function findWebsitePdfs(websites: readonly string[], works: PdfLookupWork[], fetcher: typeof fetch): Promise<PdfCandidate[]> {
+  const links = await collectWebsitePdfLinks(websites, fetcher);
+  const found: PdfCandidate[] = [];
+  for (const work of works) {
+    const title = comparableName(work.title);
+    if (!title) continue;
+    const match = links.find((link) => link.names.some((name) => name === title));
+    if (match) found.push({ key: work.key, url: match.url });
+  }
+  return found;
+}
+
+type SitePdfLink = { url: string; names: string[] };
+
+async function collectWebsitePdfLinks(websites: readonly string[], fetcher: typeof fetch): Promise<SitePdfLink[]> {
+  const found: SitePdfLink[] = [];
+  const seenPages = new Set<string>();
+  for (const website of websites) {
+    const start = websiteUrl(website);
+    if (!start) continue;
+    const queue: { url: URL; depth: number; priority: number }[] = [{ url: start, depth: 0, priority: 0 }];
+    let pages = 0;
+    while (queue.length > 0 && pages < maxWebsitePages) {
+      queue.sort((left, right) => left.priority - right.priority || left.depth - right.depth);
+      const next = queue.shift();
+      if (!next) break;
+      const pageKey = `${next.url.origin}${next.url.pathname}`;
+      if (seenPages.has(pageKey)) continue;
+      seenPages.add(pageKey);
+      pages += 1;
+      const html = await readWebsiteHtml(next.url, fetcher);
+      if (!html) continue;
+      const $ = load(html);
+      const follow: { url: URL; priority: number }[] = [];
+      $("a[href]").each((_, element) => {
+        const href = $(element).attr("href");
+        if (!href) return;
+        const target = resolveSiteLink(href, next.url, start);
+        if (!target) return;
+        const pdf = directPdfUrl(target);
+        if (pdf) {
+          const names = [comparableName(fileLabel(target)), comparableName($(element).text())].filter((name) => name.length > 0);
+          if (names.length > 0) found.push({ url: pdf, names });
+          return;
+        }
+        if (next.depth === 0 && isPageLink(target)) follow.push({ url: target, priority: pagePriority(target, $(element).text()) });
+      });
+      if (next.depth === 0) {
+        const seenFollow = new Set<string>();
+        for (const item of follow) {
+          const key = `${item.url.origin}${item.url.pathname}`;
+          if (seenFollow.has(key) || seenPages.has(key)) continue;
+          seenFollow.add(key);
+          queue.push({ url: item.url, depth: 1, priority: item.priority });
+        }
+      }
+    }
+  }
+  return found;
+}
+
+function websiteUrl(value: string): URL | undefined {
+  const [website] = usablePdfWebsites(value);
+  if (!website) return undefined;
+  try {
+    return new URL(website);
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveSiteLink(href: string, page: URL, site: URL): URL | undefined {
+  const trimmed = href.trim();
+  if (!trimmed || /^(?:mailto|javascript|data):/i.test(trimmed)) return undefined;
+  let target: URL;
+  try {
+    target = new URL(trimmed, page);
+  } catch {
+    return undefined;
+  }
+  if ((target.protocol !== "http:" && target.protocol !== "https:") || target.username || target.password) return undefined;
+  target.hash = "";
+  if (!onWebsite(site, target)) return undefined;
+  return target;
+}
+
+function onWebsite(site: URL, target: URL): boolean {
+  const allowed = hostKey(site.hostname);
+  const host = hostKey(target.hostname);
+  return Boolean(allowed) && (host === allowed || host.endsWith(`.${allowed}`));
+}
+
+function hostKey(hostname: string): string {
+  return hostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+}
+
+function directPdfUrl(url: URL): string | undefined {
+  const https = new URL(url.href);
+  if (https.protocol === "http:") https.protocol = "https:";
+  return isDirectPdfUrl(https.href) ? https.href : undefined;
+}
+
+function fileLabel(url: URL): string {
+  const last = url.pathname.split("/").pop() ?? "";
+  let decoded = last;
+  try {
+    decoded = decodeURIComponent(last);
+  } catch {
+    decoded = last;
+  }
+  return decoded.replace(/\.pdf$/i, "");
+}
+
+function comparableName(value: string): string {
+  return normalizedTitle(value).replace(/\bpdf\b/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function isPageLink(url: URL): boolean {
+  if (isDirectPdfUrl(url.href) || directPdfUrl(url)) return false;
+  return !/\.(?:png|jpe?g|gif|svg|webp|zip|css|js|xml|json|mp[34]|wav)$/i.test(url.pathname);
+}
+
+function pagePriority(url: URL, text: string): number {
+  const haystack = `${url.pathname} ${text}`.toLowerCase();
+  if (/publication|paper|preprint|\bpdf\b|download/.test(haystack)) return 0;
+  if (/blog|writing|\bcv\b|vita|research/.test(haystack)) return 1;
+  return 2;
+}
+
+async function readWebsiteHtml(url: URL, fetcher: typeof fetch): Promise<string | undefined> {
+  try {
+    const response = await fetchUpstream(url, fetcher, "Website", "text/html", websiteTimeoutMs);
+    const type = response.headers.get("content-type") ?? "";
+    if (type && !/html|xml|text\/plain/i.test(type)) return undefined;
+    const html = await response.text();
+    return html.length > 1_000_000 ? html.slice(0, 1_000_000) : html;
+  } catch {
+    return undefined;
+  }
 }
 
 const arxivBatchSize = 8;
@@ -584,7 +750,8 @@ async function fetchUpstream(
   url: URL,
   fetcher: typeof fetch,
   source: string,
-  accept: string
+  accept: string,
+  timeoutMs = 20_000
 ): Promise<Response> {
   let response: Response;
   try {
@@ -594,7 +761,7 @@ async function fetchUpstream(
         "user-agent": "ResearchVisualization/0.1 (+profile import)"
       },
       redirect: "follow",
-      signal: AbortSignal.timeout(20_000)
+      signal: AbortSignal.timeout(timeoutMs)
     });
   } catch (error) {
     const detail = error instanceof Error && error.name === "TimeoutError"

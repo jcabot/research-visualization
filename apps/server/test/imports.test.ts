@@ -226,6 +226,57 @@ describe("incremental merge", () => {
     expect(pdfs).toEqual([{ key: "matched", url: "https://arxiv.org/pdf/2511.02610v2" }]);
   });
 
+  it("checks saved websites for a PDF with the same name", async () => {
+    const home = `<!doctype html><html><body>
+      <a href="/publications">Publications</a>
+      <a href="https://evil.example/towards-migrating-neural-network-implementations.pdf">Towards Migrating Neural Network Implementations</a>
+    </body></html>`;
+    const publications = `<!doctype html><html><body>
+      <a href="/files/towards-migrating-neural-network-implementations.pdf">download</a>
+      <a href="/files/opaque.pdf">Generating Explainable Domain Models via Attention and Confidence</a>
+      <a href="https://cdn.example.com/papers/cross-platform-evaluation.pdf">PDF</a>
+      <a href="/files/notes.pdf">Notes</a>
+    </body></html>`;
+    const atom = `<?xml version="1.0" encoding="UTF-8"?>
+      <feed xmlns="http://www.w3.org/2005/Atom">
+        <entry>
+          <title>Other Paper</title>
+          <author><name>Ada Lovelace</name></author>
+          <link title="pdf" href="https://arxiv.org/pdf/1111.11111" type="application/pdf"/>
+        </entry>
+      </feed>`;
+    const fetcher: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === "http://example.com/home") {
+        return new Response(home, { status: 200, headers: { "content-type": "text/html" } });
+      }
+      if (url === "http://example.com/publications") {
+        return new Response(publications, { status: 200, headers: { "content-type": "text/html" } });
+      }
+      if (url.includes("export.arxiv.org")) {
+        return new Response(atom, { status: 200, headers: { "content-type": "application/atom+xml" } });
+      }
+      return new Response("missing", { status: 404 });
+    };
+    const pdfs = await findPdfCandidates({
+      orcid: "",
+      scholarUrl: "",
+      websites: ["http://example.com/home", "not a url", "https://user:pass@example.com/secret"]
+    }, [
+      { key: "filename", title: "Towards Migrating Neural Network Implementations", authors: ["Ada Lovelace"] },
+      { key: "link-text", title: "Generating Explainable Domain Models via Attention and Confidence", authors: ["Ada Lovelace"] },
+      { key: "subdomain", title: "Cross-platform evaluation", authors: ["Ada Lovelace"] },
+      { key: "arxiv-only", title: "Other Paper", authors: ["Ada Lovelace"] },
+      { key: "absent", title: "Absent Paper", authors: ["Ada Lovelace"] }
+    ], fetcher);
+    expect(pdfs).toEqual([
+      { key: "filename", url: "https://example.com/files/towards-migrating-neural-network-implementations.pdf" },
+      { key: "link-text", url: "https://example.com/files/opaque.pdf" },
+      { key: "subdomain", url: "https://cdn.example.com/papers/cross-platform-evaluation.pdf" },
+      { key: "arxiv-only", url: "https://arxiv.org/pdf/1111.11111" }
+    ]);
+  });
+
   it("downloads a public PDF and rejects a link that is not a PDF", async () => {
     const bytes = new TextEncoder().encode("%PDF-1.4\ntrailer\n%%EOF");
     const fetcher: typeof fetch = async (input) => {

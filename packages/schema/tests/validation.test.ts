@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidOrcid, isValidOptionalHttpUrl, isValidScholarProfileUrl } from "../src/profile";
+import { isValidOrcid, isValidOptionalHttpUrl, isValidScholarProfileUrl, readPdfWebsites, usablePdfWebsites } from "../src/profile";
 import { workspaceSchema } from "../src/workspace";
 
 describe("workspaceSchema", () => {
@@ -80,5 +80,23 @@ describe("profile field helpers", () => {
     expect(isValidOptionalHttpUrl("")).toBe(true);
     expect(isValidOptionalHttpUrl("https://example.com")).toBe(true);
     expect(isValidOptionalHttpUrl("not a url")).toBe(false);
+  });
+
+  it("reads up to five website addresses", () => {
+    expect(readPdfWebsites("")).toEqual({ websites: [], error: null });
+    expect(readPdfWebsites("https://example.com/papers\nhttp://blog.example.com")).toEqual({
+      websites: ["https://example.com/papers", "http://blog.example.com/"],
+      error: null
+    });
+    expect(readPdfWebsites("https://example.com\nhttps://example.com/").websites).toEqual(["https://example.com/"]);
+    expect(readPdfWebsites("notaurl").error).toBeTruthy();
+    expect(readPdfWebsites("https://user:pass@example.com").error).toBeTruthy();
+    expect(readPdfWebsites("javascript:alert(1)").error).toBeTruthy();
+    const many = Array.from({ length: 6 }, (_, index) => `https://example.com/${index}`).join("\n");
+    expect(readPdfWebsites(many).error).toBeTruthy();
+    expect(usablePdfWebsites("https://example.com/papers\nnot a url\nhttps://blog.example.com")).toEqual([
+      "https://example.com/papers",
+      "https://blog.example.com/"
+    ]);
   });
 });

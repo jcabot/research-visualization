@@ -38,6 +38,7 @@ const profileUpdateSchema = z.object({
 const pdfCandidateRequestSchema = z.object({
   orcid: z.string().trim().max(100).optional(),
   scholarUrl: z.string().trim().max(2_000).optional(),
+  websites: z.array(z.string().trim().max(2_000)).max(5).optional(),
   works: z.array(z.object({
     key: z.string().trim().min(1).max(300),
     title: z.string().trim().max(2_000),
@@ -279,7 +280,8 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
       validateProfileUpdate({ orcid: body.orcid, scholarUrl: body.scholarUrl });
       const pdfs = await findPdfCandidates({
         orcid: body.orcid ?? "",
-        scholarUrl: body.scholarUrl ?? ""
+        scholarUrl: body.scholarUrl ?? "",
+        websites: body.websites ?? []
       }, body.works, fetcher);
       response.json({ pdfs });
     } catch (error) {
