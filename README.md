@@ -20,7 +20,7 @@ Open `http://127.0.0.1:5173`. The frontend sends API requests to the local serve
 
 Open **Data import** at `/import`. The page shows the status of each step from the selected workbook and the files in its folder.
 
-1. **Choose the local folder.** If it contains several Excel workbooks, choose which one to use. Clearing the selection closes the folder in the app.
+1. **Choose the local folder.** The app loads the workbook in that folder and fills the later steps with the available data. If the folder has no workbook, saving the researcher creates one. Each folder can contain only one Excel metadata file. If the folder holds multiple workbooks, move the extras out and select the folder again.
 2. **Identify the researcher.** Save the researcher name in the workbook. New workbooks use that name, such as `Ada Lovelace.xlsx`. Updates to an existing workbook keep its filename. **Clear researcher** clears the name in the selected workbook.
 3. **Provide a BibTeX file.** Review the list read from the workbook or bibliography. Replace the list, add entries with new BibTeX keys, or remove individual publications. Changes are saved as `publications.bib`. Use **Prepare workbook** to build publication rows before running citation analysis. **Clear publication list** empties that bibliography and clears the publication rows and citation results in the workbook.
 4. **Provide the PDFs.** Use files already linked in the workbook or named after their BibTeX keys. Attach or replace a PDF for a particular paper, or use **Recover missing PDFs** when the bibliography provides direct HTTPS PDF links the browser can access. Use **Refresh folder** after adding files outside the app. **Clear PDF links** also clears citation results. You can relink the original PDFs from the folder.
@@ -32,7 +32,7 @@ The local profile defaults to `~/.research-atlas/workspace.json`. Set `DATA_DIR`
 
 ## Visualize a workbook
 
-Open **Data visualization** at `/visualize`, then choose **Open data source**. Use **Choose Excel file** to open an `.xlsx` directly, or **Choose folder** to find the workbook named after the saved researcher and load its linked PDFs. The visualizer shows the workbook name and offers **Change data source** to switch. If you need to create a workbook, follow the link to **Data import** in the local app.
+In **Data visualization** at `/visualize`, click **Open data source** to pick an `.xlsx` file. Use **Choose folder** to find the workbook named after the saved researcher and load its linked PDFs. The visualizer shows the workbook name and offers **Change data source** to pick another Excel file. If you need to create a workbook, follow the link to **Data import** in the local app.
 
 Search by title, author, year, venue, keyword, or publication type. Filter by publication type, total citations, or citing papers in the portfolio. Toggle the timeline or citation clusters, then choose Louvain or spectral K-means when clustering is enabled. K-means lets you set the number of clusters. Select a paper to trace its direct links or download its BibTeX and PDF. You can also download the opened workbook.
 

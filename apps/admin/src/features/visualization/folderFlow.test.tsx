@@ -16,7 +16,8 @@ it("starts with an Excel-only visualizer and opens the analyzed workbook from Da
   workspace.profile.name = "Ada Lovelace";
   const fetchMock = vi.fn((url: string) => Promise.resolve(Response.json(
     url === "/api/health" ? { importEnabled: true }
-      : url === "/api/imports/publication-map" ? data : workspace
+      : url === "/api/imports/publication-map" ? data
+        : url === "/api/workspace/profile" ? { profile: workspace.profile } : workspace
   )));
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -26,7 +27,11 @@ it("starts with an Excel-only visualizer and opens the analyzed workbook from Da
   try {
     await act(async () => { root.render(<App />); });
     expect(container.textContent).toContain("Open a publication workbook");
-    expect(container.querySelector('input[accept=".xlsx"]')).not.toBeNull();
+    const button = (label: string) => [...container.querySelectorAll("button")].find((item) => item.textContent === label)!;
+    const workbookInput = container.querySelector<HTMLInputElement>('input[accept=".xlsx"]')!;
+    const openWorkbookPicker = vi.spyOn(workbookInput, "click");
+    await act(async () => { button("Open data source").click(); });
+    expect(openWorkbookPicker).toHaveBeenCalledOnce();
     expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual(["/api/health", "/api/workspace"]);
     await act(async () => {
       [...container.querySelectorAll<HTMLAnchorElement>('a[href="/import"]')].at(-1)!.click();
@@ -36,7 +41,14 @@ it("starts with an Excel-only visualizer and opens the analyzed workbook from Da
     const input = container.querySelector<HTMLInputElement>("input[webkitdirectory]")!;
     Object.defineProperty(input, "files", { value: [file] });
     await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
-    const button = (label: string) => [...container.querySelectorAll("button")].find((item) => item.textContent === label)!;
+    expect(container.textContent).toContain("A new workbook will be created when you save the researcher.");
+    await act(async () => { button("Save researcher").click(); });
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(container.querySelector('[role="alert"]')?.textContent).toBeUndefined();
+      expect(button("Download Ada Lovelace.xlsx")).toBeDefined();
+      expect(button("Prepare workbook").disabled).toBe(false);
+    }, { timeout: 15_000 });
     await act(async () => { button("Prepare workbook").click(); });
     await vi.waitFor(async () => {
       await act(async () => {});
@@ -57,7 +69,7 @@ it("starts with an Excel-only visualizer and opens the analyzed workbook from Da
   }
 }, 35_000);
 
-it("asks which workbook to use and resumes its identified researcher and existing citation links", async () => {
+it("rejects multiple workbooks and resumes the researcher and citation links when only one remains", async () => {
   window.history.replaceState(null, "", "/import");
   const dataset = visualizationDataSchema.parse({
     researcher: { name: "Grace Hopper" },
@@ -86,18 +98,17 @@ it("asks which workbook to use and resumes its identified researcher and existin
   try {
     await act(async () => { root.render(<App />); });
     const input = container.querySelector<HTMLInputElement>("input[webkitdirectory]")!;
-    Object.defineProperty(input, "files", { value: [workbook, other] });
+    Object.defineProperty(input, "files", { configurable: true, value: [workbook, other] });
     await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
     expect(container.querySelectorAll(".import-step")).toHaveLength(5);
-    const choose = container.querySelector<HTMLSelectElement>("select")!;
-    expect(choose.value).toBe("");
-    expect([...choose.options].map(({ value }) => value)).toEqual(["", "Grace Hopper.xlsx", "Other.xlsx"]);
-    await act(async () => {
-      choose.value = workbook.name;
-      choose.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Only one Excel metadata file can exist per folder.");
+    expect(container.querySelector("select")).toBeNull();
+    expect(container.textContent).not.toContain("Save researcher");
+    Object.defineProperty(input, "files", { value: [workbook] });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
     await vi.waitFor(async () => {
       await act(async () => {});
+      expect(container.querySelector('[role="alert"]')).toBeNull();
       expect(container.textContent).toContain("Read from the selected workbook");
       expect(container.textContent).toContain("Existing citation links");
     }, { timeout: 15_000 });

@@ -11,7 +11,6 @@ export function FolderPicker({ onSelect, onFolder, onWorkbook, disabled = false,
 }) {
   const input = useRef<HTMLInputElement>(null);
   const workbookInput = useRef<HTMLInputElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -32,7 +31,6 @@ export function FolderPicker({ onSelect, onFolder, onWorkbook, disabled = false,
   }
 
   function chooseFolder() {
-    dialog.current?.close();
     const pick = directoryPicker();
     if (pick) void select(async () => readDirectory(await pick.call(window)));
     else input.current?.click();
@@ -43,35 +41,24 @@ export function FolderPicker({ onSelect, onFolder, onWorkbook, disabled = false,
       <div className="source-picker">
         {sourceName && <span className="source-name">Selected source: <strong>{sourceName}</strong></span>}
         <button type="button" className="secondary-action" disabled={disabled || checking} onClick={() => {
-          if (onWorkbook) dialog.current?.showModal();
+          if (onWorkbook) workbookInput.current?.click();
           else chooseFolder();
         }}>
-          {checking ? "Checking source…" : sourceName ? "Change data source" : "Open data source"}
+          {checking ? "Checking source…" : sourceName ? "Change data source" : onWorkbook ? "Open data source" : "Choose folder"}
         </button>
+        {onWorkbook && onFolder && <button type="button" className="secondary-action"
+          disabled={disabled || checking} onClick={chooseFolder}>Choose folder</button>}
       </div>
       <input ref={input} hidden type="file" {...{ webkitdirectory: "" }} onChange={(event) => {
         const files = Array.from(event.currentTarget.files ?? []);
         event.currentTarget.value = "";
         if (files.length) void select(() => folderFromFiles(files));
       }} />
-      {onWorkbook && <>
-        <input ref={workbookInput} hidden type="file" accept=".xlsx" onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = "";
-          if (file) onWorkbook(file);
-        }} />
-        <dialog ref={dialog} className="folder-dialog" aria-label="Open publication workbook">
-          <h2>Open publication workbook</h2>
-          <div className="folder-dialog-actions">
-            <button type="button" className="secondary-action" onClick={() => dialog.current?.close()}>Cancel</button>
-            <button type="button" className="secondary-action" onClick={chooseFolder}>Choose folder</button>
-            <button type="button" className="primary-action" onClick={() => {
-              dialog.current?.close();
-              workbookInput.current?.click();
-            }}>Choose Excel file</button>
-          </div>
-        </dialog>
-      </>}
+      {onWorkbook && <input ref={workbookInput} hidden type="file" accept=".xlsx" onChange={(event) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (file) onWorkbook(file);
+      }} />}
       {error && <span role="alert">{error}</span>}
     </>
   );

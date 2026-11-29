@@ -30,8 +30,8 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
   const [error, setError] = useState<string>();
   const [checks, setChecks] = useState<{ selection: InspectedFolder; bibliography: string; progress: Progress }>();
   const pending = useRef<AbortController | null>(null);
-  const chooseWorkbook = Boolean(selection && selection.workbooks.length > 1 && !selection.workbook);
-  const ready = Boolean(selection && !chooseWorkbook);
+  const multipleWorkbooks = Boolean(selection && selection.workbooks.length > 1);
+  const ready = Boolean(selection && !multipleWorkbooks);
   const researcher = selection?.inspection?.researcher ?? workspace.profile.name;
   const bibliography = selection?.bibliography ?? (selection?.current
     ? toMapPapers(selection.current.data).map((paper) => paper.bibtex).join("\n") : "");
@@ -107,7 +107,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
       const workbook = await updatePublicationWorkbook(selection.workbook, researcher, edit);
       const clearedBib = edit.action === "clear-bibliography" ? new File([""], bibName, { type: "text/plain" }) : undefined;
       const folder = await commitFiles(selection.folder, clearedBib ? [workbook, clearedBib] : [workbook], canWrite);
-      const next = await inspectFolder(folder, workbook);
+      const next = await inspectFolder(folder);
       onSelect({ ...next, bibliography: clearedBib ? "" : selection.bibliography });
       setResult(undefined);
       if (edit.action === "researcher") setNameDraft("");
@@ -124,7 +124,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
       const profile = await api<{ profile: ResearcherProfile }>("/api/workspace/profile", { method: "PUT", body: { name }, signal });
       setWorkspace((current) => ({ ...current, profile: profile.profile }));
       const folder = await commitFiles(selection.folder, [workbook], canWrite);
-      const next = await inspectFolder(folder, workbook);
+      const next = await inspectFolder(folder);
       onSelect({ ...next, bibliography: selection.bibliography });
       setNameDraft(undefined);
       setResult(undefined);
@@ -170,12 +170,11 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
       const path = await recoveredPdfPath(entry.key);
       await saveSourceFile(selection.folder, path, file);
       let folder = withSourceFile(selection.folder, path, file);
-      let workbook = selection.workbook;
-      if (workbook) {
-        workbook = await updatePublicationWorkbook(workbook, researcher, { action: "link-pdf", key: entry.key, path });
+      if (selection.workbook) {
+        const workbook = await updatePublicationWorkbook(selection.workbook, researcher, { action: "link-pdf", key: entry.key, path });
         folder = await commitFiles(folder, [workbook], true);
       }
-      const next = await inspectFolder(folder, workbook);
+      const next = await inspectFolder(folder);
       onSelect({ ...next, bibliography: selection.bibliography });
       setResult(undefined);
       setMessage("PDF saved. Run citation analysis to include it.");
@@ -223,8 +222,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
     await perform("Refreshing folder", async () => {
       let folder = await readDirectory(handle);
       for (const file of downloads) folder = withSourceFile(folder, file.name, file);
-      const workbook = selection.workbook && folder.files.get(selection.workbook.name);
-      onSelect(await inspectFolder(folder, workbook));
+      onSelect(await inspectFolder(folder));
       setResult(undefined);
     });
   }
@@ -235,7 +233,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
       const canWrite = await requestFolderWrite(selection.folder);
       const file = await updatePublicationWorkbook(selection.workbook, researcher, { action: "discover-pdfs" });
       const folder = await commitFiles(selection.folder, [file], canWrite);
-      const next = await inspectFolder(folder, file);
+      const next = await inspectFolder(folder);
       onSelect({ ...next, bibliography: selection.bibliography });
       setMessage("PDFs matching publication keys can be linked again.");
     });
@@ -265,7 +263,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
     await perform("Saving workbook", async () => {
       const canWrite = await requestFolderWrite(selection.folder);
       const folder = await commitFiles(selection.folder, [result.file], canWrite);
-      const next = await inspectFolder(folder, result.file);
+      const next = await inspectFolder(folder);
       onSelect({ ...next, bibliography: undefined });
       setResult({ ...result, folder });
       setMessage(canWrite ? "Saved " + result.file.name + " in the selected folder."
@@ -284,27 +282,20 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
           onClick={() => downloadSourceFile(file.name, file)}>Download {file.name}</button>)}
       </div>}
       <ol className="import-steps">
-        <ImportStep title="Choose the local folder" status={chooseWorkbook ? "Choose a workbook" : selection ? "Selected" : "Not selected"}>
+        <ImportStep title="Choose the local folder" status={multipleWorkbooks ? "Multiple workbooks" : selection ? "Selected" : "Not selected"}>
           <div className="profile-actions">
             <FolderPicker sourceName={selection?.folder.name} disabled={Boolean(working)} onSelect={resetChoice} />
             {selection && <button type="button" className="secondary-action" disabled={Boolean(working)} onClick={() => resetChoice()}>Clear folder selection</button>}
           </div>
-          {selection && selection.workbooks.length > 1 && (
-            <label>Which workbook should this folder use?{" "}
-              <select value={selection.workbook?.name ?? ""} disabled={Boolean(working)} onChange={(event) => {
-                const file = selection.workbooks.find(({ name }) => name === event.target.value);
-                if (file) void perform("Reading workbook", async () => resetChoice(await inspectFolder(selection.folder, file)));
-              }}>
-                <option value="" disabled>Choose a workbook</option>
-                {selection.workbooks.map((file) => <option key={file.name} value={file.name}>{file.name}</option>)}
-              </select>
-            </label>
-          )}
+          {multipleWorkbooks && <p className="form-error" role="alert">
+            Only one Excel metadata file can exist per folder. Move the extra workbooks out of this folder and select it again.
+          </p>}
+          {ready && !selection?.workbook && <p>A new workbook will be created when you save the researcher.</p>}
           {selection?.workbook && <p>Workbook: <strong>{selection.workbook.name}</strong></p>}
           {selection?.workbookError && <p>{selection.workbookError}</p>}
         </ImportStep>
 
-        <ImportStep title="Identify the researcher" status={!ready ? "Waiting for a folder and workbook choice" : researcher ? "Identified" : "Name needed"}>
+        <ImportStep title="Identify the researcher" status={!ready ? "Waiting for a valid folder" : researcher ? "Identified" : "Name needed"}>
           {ready && <form onSubmit={(event) => { event.preventDefault(); void saveResearcher(); }}>
             <label>Researcher name{" "}
               <input value={nameDraft ?? researcher} disabled={Boolean(working)}
@@ -319,7 +310,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
           </form>}
         </ImportStep>
 
-        <ImportStep title="Provide a BibTeX file" status={!ready ? "Waiting for a folder and workbook choice"
+        <ImportStep title="Provide a BibTeX file" status={!ready ? "Waiting for a valid folder"
           : entries.length ? entries.length + " publications"
           : selection?.inspection?.publicationCount ? "Workbook metadata found" : "BibTeX needed"}>
           {ready && selection && <>

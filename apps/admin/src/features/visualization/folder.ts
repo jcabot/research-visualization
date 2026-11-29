@@ -63,14 +63,15 @@ export function folderFromFiles(files: readonly File[]): DatasetFolder {
   return { name, files: paths };
 }
 
-export async function inspectFolder(folder: DatasetFolder, chosenWorkbook?: File): Promise<InspectedFolder> {
+export async function inspectFolder(folder: DatasetFolder): Promise<InspectedFolder> {
+  const workbooks = workbooksIn(folder);
+  if (workbooks.length > 1) return { folder, workbooks, missing: [] };
+  const [workbook] = workbooks;
   const bibName = folder.files.has("publications.bib") ? "publications.bib"
     : [...folder.files.keys()].find((name) => !name.includes("/") && /\.bib$/i.test(name));
   const bib = bibName ? folder.files.get(bibName) : undefined;
   const bibliography = await bib?.text();
   if (bib && bibName !== "publications.bib") folder = withSourceFile(folder, "publications.bib", bib);
-  const workbooks = workbooksIn(folder);
-  const workbook = chosenWorkbook ?? (workbooks.length === 1 ? workbooks[0] : undefined);
   let current: FolderDataset | undefined;
   let inspection: WorkbookInspection | undefined;
   let workbookError: string | undefined;
