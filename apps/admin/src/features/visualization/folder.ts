@@ -6,6 +6,7 @@ import { inspectPublicationWorkbook, workbooksIn, type WorkbookInspection } from
 type DirectoryHandle = FileSystemDirectoryHandle & {
   values(): AsyncIterable<FileSystemHandle>;
   requestPermission?(options: { mode: "readwrite" }): Promise<PermissionState>;
+  removeEntry?(name: string): Promise<void>;
 };
 
 export type CitationMode = "pdf" | "incremental" | "prepare";
@@ -34,7 +35,9 @@ export type InspectedFolder = {
 };
 
 export function directoryPicker() {
-  return (window as Window & { showDirectoryPicker?: () => Promise<DirectoryHandle> }).showDirectoryPicker;
+  return (window as Window & {
+    showDirectoryPicker?: (options?: { mode?: "read" | "readwrite" }) => Promise<DirectoryHandle>;
+  }).showDirectoryPicker;
 }
 
 export async function readDirectory(handle: DirectoryHandle): Promise<DatasetFolder> {
@@ -116,6 +119,12 @@ export function withSourceFile(folder: DatasetFolder, path: string, file: File):
   return { ...folder, files: new Map(folder.files).set(path, file) };
 }
 
+export function withoutSourceFile(folder: DatasetFolder, path: string): DatasetFolder {
+  const files = new Map(folder.files);
+  files.delete(path);
+  return { ...folder, files };
+}
+
 export async function sha256(data: BufferSource): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", data);
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -162,6 +171,11 @@ function localPdfPath(folder: DatasetFolder, value: string): string | undefined 
   } catch {
     return undefined;
   }
+}
+
+export async function removeSourceFile(folder: DatasetFolder, path: string): Promise<void> {
+  const name = path.split("/").at(-1);
+  if (name) await folder.handle?.removeEntry?.(name);
 }
 
 export async function saveSourceFile(folder: DatasetFolder, path: string, data: string | Blob): Promise<void> {

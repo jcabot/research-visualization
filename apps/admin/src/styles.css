@@ -581,7 +581,7 @@ code {
   text-align: right;
 }
 
-.import-step input[type="file"] {
+.import-step input[type="file"]:not([hidden]) {
   display: block;
 }
 

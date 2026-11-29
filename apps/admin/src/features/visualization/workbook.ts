@@ -57,6 +57,8 @@ export async function inspectPublicationWorkbook(file: File) {
   const links = rows(workbook.getWorksheet("Citation links"));
   const details = {
     researcher: metadata.researcher,
+    orcid: metadata.orcid,
+    scholarUrl: metadata.scholar_url,
     pdfLinksCleared: metadata.pdf_links_cleared === "yes",
     pdfPaths: new Map(records.filter((row) => row.bibtex_key && row.pdf_path).map((row) => [row.bibtex_key, row.pdf_path])),
     publicationCount: records.filter((row) => row.bibtex_key).length,
@@ -231,7 +233,7 @@ export async function createPublicationWorkbook(data: VisualizationData, researc
 }
 
 export async function updatePublicationWorkbook(file: File | undefined, researcher: string, edit:
-  | { action: "researcher"; name: string }
+  | { action: "researcher"; name: string; orcid: string; scholarUrl: string }
   | { action: "clear-bibliography" | "clear-pdfs" | "clear-citations" | "discover-pdfs" }
   | { action: "link-pdf"; key: string; path: string }
 ): Promise<File> {
@@ -252,7 +254,11 @@ export async function updatePublicationWorkbook(file: File | undefined, research
     if (!found) profile.addRow([key, value]);
   }
   if (!file) setField("researcher", researcher);
-  if (edit.action === "researcher") setField("researcher", edit.name);
+  if (edit.action === "researcher") {
+    setField("researcher", edit.name);
+    setField("orcid", edit.orcid);
+    setField("scholar_url", edit.scholarUrl);
+  }
   if (edit.action === "discover-pdfs") setField("pdf_links_cleared", "");
   if (edit.action === "clear-bibliography") publications.spliceRows(2, publications.rowCount);
   if (edit.action === "clear-pdfs" || edit.action === "link-pdf") {
@@ -281,5 +287,10 @@ export async function updatePublicationWorkbook(file: File | undefined, research
     if (cache) workbook.removeWorksheet(cache.id);
     for (const key of ["format", "reused", "extracted"]) setField("pdf_analysis_" + key, "");
   } else getSheet("Citation links", citationColumns);
-  return workbookFile(workbook, file?.name ?? workbookFilename(researcher));
+  let filename = file?.name ?? workbookFilename(researcher);
+  if (edit.action === "researcher" && edit.name.trim()
+    && (!file || file.name.toLowerCase() === workbookFilename("").toLowerCase())) {
+    filename = workbookFilename(edit.name);
+  }
+  return workbookFile(workbook, filename);
 }

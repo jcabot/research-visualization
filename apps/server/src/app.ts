@@ -8,6 +8,7 @@ import { z } from "zod";
 import {
   fetchScholarPublications,
   fetchScholarCitations,
+  findPdfCandidates,
   ImportError,
   mergePublications,
   normalizedTitleYear,
@@ -31,6 +32,16 @@ const profileUpdateSchema = z.object({
   scholarUrl: z.string().trim().max(2_000).optional(),
   orcid: z.string().trim().max(100).optional(),
   homepage: z.union([z.literal(""), z.string().url().max(2_000)]).optional()
+}).strict();
+
+const pdfCandidateRequestSchema = z.object({
+  orcid: z.string().trim().max(100).optional(),
+  scholarUrl: z.string().trim().max(2_000).optional(),
+  works: z.array(z.object({
+    key: z.string().trim().min(1).max(300),
+    title: z.string().trim().max(2_000),
+    doi: z.string().trim().max(500).optional()
+  }).strict()).max(2_000)
 }).strict();
 
 const publicationUpdateSchema = publicationSchema.pick({
@@ -248,6 +259,20 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
       });
       response.status(201).json({ source: "bibtex", ...counts, total: updated.publications.length });
     } catch (error) { next(error); }
+  });
+
+  app.post("/api/imports/pdf-candidates", async (request, response, next) => {
+    try {
+      const body = pdfCandidateRequestSchema.parse(request.body);
+      validateProfileUpdate({ orcid: body.orcid, scholarUrl: body.scholarUrl });
+      const pdfs = await findPdfCandidates({
+        orcid: body.orcid ?? "",
+        scholarUrl: body.scholarUrl ?? ""
+      }, body.works, fetcher);
+      response.json({ pdfs });
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.post("/api/imports/publication-map", publicationMapImport(options.analyzeMap));

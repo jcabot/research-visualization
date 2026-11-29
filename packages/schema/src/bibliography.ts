@@ -4,6 +4,7 @@ export type BibliographyEntry = {
   key: string;
   title: string;
   year?: string;
+  doi?: string;
   pdfUrl?: string;
   start: number;
   end: number;
@@ -43,7 +44,7 @@ export function scanBibliography(text: string): BibliographyEntry[] {
     const pdfUrl = [fields.get("pdf"), fields.get("url")].find((value) => value && /\.pdf(?:[?#]|$)|[?&]format=pdf\b/i.test(value));
     entries.push({
       key, title: decodeBibtexText(fields.get("title") ?? key),
-      year: fields.get("year"), pdfUrl, start: match.index, end
+      year: fields.get("year"), doi: fields.get("doi"), pdfUrl, start: match.index, end
     });
   }
   return entries;

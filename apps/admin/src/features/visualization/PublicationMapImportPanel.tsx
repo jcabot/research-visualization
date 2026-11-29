@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { removeBibliographyEntry, scanBibliography, type BibliographyEntry, type ResearcherProfile } from "@research-vis/schema";
+import { isValidOrcid, isValidScholarProfileUrl, removeBibliographyEntry, scanBibliography, type BibliographyEntry, type ResearcherProfile } from "@research-vis/schema";
 
 import { api } from "../../api/client";
 import { useWorkspaceData } from "../../workspace/WorkspaceDataContext";
 import { FolderPicker } from "./FolderPicker";
 import { toMapPapers } from "./mapData";
 import {
-  analyzeFolder, downloadSourceFile, inspectFolder, inspectFolderPdfs, readDirectory, recoveredPdfPath,
-  requestFolderWrite, saveSourceFile, withSourceFile, type CitationMode, type DatasetFolder, type InspectedFolder
+  analyzeFolder, inspectFolder, inspectFolderPdfs, readDirectory, recoveredPdfPath,
+  removeSourceFile, requestFolderWrite, saveSourceFile, withoutSourceFile, withSourceFile,
+  type CitationMode, type DatasetFolder, type InspectedFolder
 } from "./folder";
 import { createPublicationWorkbook, updatePublicationWorkbook, type WorkbookSource } from "./workbook";
 
@@ -22,17 +23,26 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
   onVisualize: (dataset: WorkbookSource) => void;
 }) {
   const { workspace, setWorkspace } = useWorkspaceData();
-  const [nameDraft, setNameDraft] = useState<string>();
+  const [identityDraft, setIdentityDraft] = useState<{ name: string; orcid: string; scholarUrl: string }>();
   const [result, setResult] = useState<Result>();
-  const [downloads, setDownloads] = useState<File[]>([]);
   const [working, setWorking] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [error, setError] = useState<string>();
   const [checks, setChecks] = useState<{ selection: InspectedFolder; bibliography: string; progress: Progress }>();
   const pending = useRef<AbortController | null>(null);
+  const triedBibliography = useRef<string | undefined>(undefined);
   const multipleWorkbooks = Boolean(selection && selection.workbooks.length > 1);
   const ready = Boolean(selection && !multipleWorkbooks);
   const researcher = selection?.inspection?.researcher ?? workspace.profile.name;
+  const savedOrcid = selection?.inspection?.orcid ?? workspace.profile.orcid;
+  const savedScholar = selection?.inspection?.scholarUrl ?? workspace.profile.scholarUrl;
+  const identity = identityDraft ?? { name: researcher, orcid: savedOrcid, scholarUrl: savedScholar };
+  const identityErrors = {
+    orcid: isValidOrcid(identity.orcid) ? null : "Enter a valid ORCID (0000-0000-0000-000X) or leave it empty.",
+    scholarUrl: isValidScholarProfileUrl(identity.scholarUrl)
+      ? null
+      : "Enter a Google Scholar profile URL (scholar.google…/citations?user=…) or leave it empty."
+  };
   const bibliography = selection?.bibliography ?? (selection?.current
     ? toMapPapers(selection.current.data).map((paper) => paper.bibtex).join("\n") : "");
   const papers = new Map(selection?.current?.data.publications.flatMap((paper) =>
@@ -63,6 +73,42 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
     return () => { cancelled = true; };
   }, [selection, ready, bibliography]);
 
+  useEffect(() => {
+    if (!selection || selection.workbooks.length > 1) return;
+    const pendingBib = selection.bibliography;
+    const needsFile = !selection.workbook;
+    const needsRows = Boolean(pendingBib && scanBibliography(pendingBib).length);
+    if (!needsFile && !needsRows) return;
+    if (needsRows && triedBibliography.current === pendingBib) return;
+    if (needsRows && pendingBib) triedBibliography.current = pendingBib;
+    const snapshot = selection;
+    void perform(needsFile ? "Creating workbook" : "Updating workbook", async (signal) => {
+      let current = snapshot;
+      if (!current.workbook) {
+        const name = workspace.profile.name.trim();
+        const file = await updatePublicationWorkbook(undefined, name, {
+          action: "researcher", name, orcid: workspace.profile.orcid, scholarUrl: workspace.profile.scholarUrl
+        });
+        signal.throwIfAborted();
+        const folder = await writeFiles(current.folder, [file]);
+        const inspected = await inspectFolder(folder);
+        current = { ...inspected, bibliography: inspected.bibliography ?? snapshot.bibliography };
+        setMessage("Created " + file.name + " in the selected folder.");
+      }
+      if (current.bibliography && scanBibliography(current.bibliography).length) {
+        const stored = await storeWorkbook(current, "prepare", current.bibliography, signal);
+        current = { ...stored.next, bibliography: undefined };
+        setResult({
+          folder: stored.folder, file: stored.file, publications: stored.analyzed.publications.length,
+          citations: stored.analyzed.citationEdges.length, reused: stored.analyzed.pdfAnalysis?.reused ?? 0,
+          extracted: stored.analyzed.pdfAnalysis?.extracted ?? 0, prepared: true
+        });
+        setMessage("Saved " + stored.analyzed.publications.length + " publications in " + stored.file.name + ".");
+      }
+      onSelect(current);
+    });
+  }, [selection]);
+
   async function perform(label: string, task: (signal: AbortSignal) => Promise<void>) {
     if (pending.current) return;
     const controller = new AbortController();
@@ -81,61 +127,82 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
   }
 
   function resetChoice(next?: InspectedFolder) {
-    setNameDraft(undefined);
+    triedBibliography.current = undefined;
+    setIdentityDraft(undefined);
     setMessage(undefined);
     setError(undefined);
     setResult(undefined);
-    setDownloads([]);
     onSelect(next);
   }
 
-  async function commitFiles(folder: DatasetFolder, files: File[], canWrite: boolean) {
-    if (canWrite) {
-      for (const file of files) await saveSourceFile(folder, file.name, file);
-      setDownloads((previous) => previous.filter((file) => !files.some((update) => update.name === file.name)));
-    } else {
-      setDownloads((previous) => [...previous.filter((file) => !files.some((update) => update.name === file.name)), ...files]);
+  async function writeFiles(folder: DatasetFolder, files: File[]) {
+    if (!folder.handle) {
+      throw new Error("This browser can't save files to a local folder. Open the import page in a browser with folder access, such as Chrome or Edge.");
     }
-    for (const file of files) folder = withSourceFile(folder, file.name, file);
+    if (!await requestFolderWrite(folder)) throw new Error("Allow edit access to the selected folder so changes can be saved there.");
+    for (const file of files) {
+      await saveSourceFile(folder, file.name, file);
+      folder = withSourceFile(folder, file.name, file);
+    }
     return folder;
   }
 
   async function clearStep(edit: Edit, prompt: string) {
     if (!selection || !window.confirm(prompt)) return;
     await perform("Clearing step", async () => {
-      const canWrite = await requestFolderWrite(selection.folder);
       const workbook = await updatePublicationWorkbook(selection.workbook, researcher, edit);
       const clearedBib = edit.action === "clear-bibliography" ? new File([""], bibName, { type: "text/plain" }) : undefined;
-      const folder = await commitFiles(selection.folder, clearedBib ? [workbook, clearedBib] : [workbook], canWrite);
+      const folder = await writeFiles(selection.folder, clearedBib ? [workbook, clearedBib] : [workbook]);
       const next = await inspectFolder(folder);
       onSelect({ ...next, bibliography: clearedBib ? "" : selection.bibliography });
       setResult(undefined);
-      if (edit.action === "researcher") setNameDraft("");
-      setMessage(canWrite ? "Step cleared in the selected folder." : "Step cleared in this session. Download the changed files to keep it cleared.");
+      if (edit.action === "researcher") setIdentityDraft({ name: "", orcid: "", scholarUrl: "" });
+      setMessage("Step cleared in the selected folder.");
     });
   }
 
   async function saveResearcher() {
-    const name = nameDraft?.trim() ?? researcher.trim();
-    if (!selection || !name) return;
+    const name = identity.name.trim();
+    const orcid = identity.orcid.trim();
+    const scholarUrl = identity.scholarUrl.trim();
+    if (!selection?.workbook || !name || identityErrors.orcid || identityErrors.scholarUrl) return;
     await perform("Saving researcher", async (signal) => {
-      const canWrite = await requestFolderWrite(selection.folder);
-      const workbook = await updatePublicationWorkbook(selection.workbook, name, { action: "researcher", name });
-      const profile = await api<{ profile: ResearcherProfile }>("/api/workspace/profile", { method: "PUT", body: { name }, signal });
+      const previousName = selection.workbook?.name;
+      const workbook = await updatePublicationWorkbook(selection.workbook, name, { action: "researcher", name, orcid, scholarUrl });
+      let folder = await writeFiles(selection.folder, [workbook]);
+      if (previousName && previousName !== workbook.name) {
+        await removeSourceFile(selection.folder, previousName);
+        folder = withoutSourceFile(folder, previousName);
+      }
+      const profile = await api<{ profile: ResearcherProfile }>("/api/workspace/profile", {
+        method: "PUT", body: { name, orcid, scholarUrl }, signal
+      });
       setWorkspace((current) => ({ ...current, profile: profile.profile }));
-      const folder = await commitFiles(selection.folder, [workbook], canWrite);
       const next = await inspectFolder(folder);
       onSelect({ ...next, bibliography: selection.bibliography });
-      setNameDraft(undefined);
+      setIdentityDraft(undefined);
       setResult(undefined);
-      setMessage(canWrite ? "Saved researcher to " + workbook.name + "." : "Researcher saved. Download the workbook to keep the folder copy.");
+      setMessage("Saved researcher to " + workbook.name + ".");
     });
+  }
+
+  async function storeWorkbook(current: InspectedFolder, mode: CitationMode, text: string, signal: AbortSignal) {
+    const name = (current.inspection?.researcher || workspace.profile.name).trim();
+    const folder = withSourceFile(current.folder, bibName, new File([text], bibName));
+    const analyzed = await analyzeFolder(folder, mode, signal, current.workbook);
+    signal.throwIfAborted();
+    const file = await createPublicationWorkbook({
+      ...analyzed,
+      mapSettings: { ...current.current?.data.mapSettings, ...analyzed.mapSettings }
+    }, name, { template: current.workbook, pdfLinksCleared: current.inspection?.pdfLinksCleared });
+    signal.throwIfAborted();
+    const saved = await writeFiles(folder, [file]);
+    return { next: await inspectFolder(saved), file, analyzed, folder: saved };
   }
 
   async function updateBibliography(read: () => Promise<string> | string, incremental = false, allowEmpty = false) {
     if (!selection) return;
     await perform("Saving BibTeX", async () => {
-      const canWrite = await requestFolderWrite(selection.folder);
       let text = await read();
       const incoming = scanBibliography(text);
       if ((!allowEmpty && !incoming.length) || new Set(incoming.map(({ key }) => key)).size !== incoming.length) {
@@ -154,11 +221,10 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
         text = bibliography.trimEnd() + "\n\n" + text;
       }
       const file = new File([text], bibName, { type: "text/plain" });
-      const folder = await commitFiles(selection.folder, [file], canWrite);
+      const folder = await writeFiles(selection.folder, [file]);
       onSelect({ ...selection, folder, bibliography: text, missing: [] });
       setResult(undefined);
-      setMessage(canWrite ? "Saved publications.bib. Update the workbook to use this list."
-        : "BibTeX updated in this session. Download it to keep the folder copy.");
+      setMessage("Saved publications.bib.");
     });
   }
 
@@ -172,7 +238,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
       let folder = withSourceFile(selection.folder, path, file);
       if (selection.workbook) {
         const workbook = await updatePublicationWorkbook(selection.workbook, researcher, { action: "link-pdf", key: entry.key, path });
-        folder = await commitFiles(folder, [workbook], true);
+        folder = await writeFiles(folder, [workbook]);
       }
       const next = await inspectFolder(folder);
       onSelect({ ...next, bibliography: selection.bibliography });
@@ -186,6 +252,29 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
     await perform("Recovering missing PDFs", async (signal) => {
       let folder = selection.folder;
       if (!await requestFolderWrite(folder)) throw new Error("Allow folder write access to save recovered PDFs.");
+      const discovered = new Map<string, string>();
+      const orcid = selection.inspection?.orcid ?? "";
+      const scholarUrl = selection.inspection?.scholarUrl ?? "";
+      if (orcid || scholarUrl) {
+        try {
+          const found = await api<{ pdfs: { key: string; url: string }[] }>("/api/imports/pdf-candidates", {
+            method: "POST",
+            body: {
+              orcid, scholarUrl,
+              works: entries.map((entry) => ({
+                key: entry.key,
+                title: papers.get(entry.key)?.title ?? entry.title,
+                doi: entry.doi ?? papers.get(entry.key)?.doi
+              }))
+            },
+            signal
+          });
+          for (const item of found.pdfs) discovered.set(item.key, item.url);
+        } catch (caught) {
+          signal.throwIfAborted();
+          if (!(caught instanceof Error)) throw caught;
+        }
+      }
       let recovered = 0;
       let unavailable = 0;
       for (const entry of entries) {
@@ -194,7 +283,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
         const paper = papers.get(entry.key);
         let pdf: Blob;
         try {
-          const url = new URL(entry.pdfUrl ?? paper?.sources.pdf ?? paper?.files.pdf ?? "");
+          const url = new URL(entry.pdfUrl ?? paper?.sources.pdf ?? discovered.get(entry.key) ?? paper?.files.pdf ?? "");
           if (url.protocol !== "https:" || url.username || url.password) throw new Error("No public PDF URL");
           const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal });
           if (!response.ok || Number(response.headers.get("content-length")) > 25 * 1024 * 1024) throw new Error("PDF unavailable");
@@ -220,9 +309,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
     if (!selection?.folder.handle) return;
     const handle = selection.folder.handle;
     await perform("Refreshing folder", async () => {
-      let folder = await readDirectory(handle);
-      for (const file of downloads) folder = withSourceFile(folder, file.name, file);
-      onSelect(await inspectFolder(folder));
+      onSelect(await inspectFolder(await readDirectory(handle)));
       setResult(undefined);
     });
   }
@@ -230,44 +317,25 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
   async function useFolderPdfs() {
     if (!selection?.workbook) return;
     await perform("Restoring PDF discovery", async () => {
-      const canWrite = await requestFolderWrite(selection.folder);
       const file = await updatePublicationWorkbook(selection.workbook, researcher, { action: "discover-pdfs" });
-      const folder = await commitFiles(selection.folder, [file], canWrite);
+      const folder = await writeFiles(selection.folder, [file]);
       const next = await inspectFolder(folder);
       onSelect({ ...next, bibliography: selection.bibliography });
       setMessage("PDFs matching publication keys can be linked again.");
     });
   }
 
-  async function runAnalysis(mode: CitationMode) {
+  async function runAnalysis(mode: Exclude<CitationMode, "prepare">) {
     if (!selection || !researcher.trim() || !entries.length) return;
-    await perform(mode === "prepare" ? "Preparing workbook" : "Analyzing PDFs", async (signal) => {
-      const folder = withSourceFile(selection.folder, bibName, new File([bibliography], bibName));
-      const template = result?.file ?? selection.workbook;
-      const analyzed = await analyzeFolder(folder, mode, signal, template);
-      signal.throwIfAborted();
-      const file = await createPublicationWorkbook({
-        ...analyzed,
-        mapSettings: { ...selection.current?.data.mapSettings, ...analyzed.mapSettings }
-      }, researcher, { template, pdfLinksCleared: selection.inspection?.pdfLinksCleared });
-      signal.throwIfAborted();
+    await perform("Analyzing PDFs", async (signal) => {
+      const stored = await storeWorkbook(selection, mode, bibliography, signal);
+      onSelect({ ...stored.next, bibliography: undefined });
       setResult({
-        folder, file, publications: analyzed.publications.length, citations: analyzed.citationEdges.length,
-        reused: analyzed.pdfAnalysis?.reused ?? 0, extracted: analyzed.pdfAnalysis?.extracted ?? 0, prepared: mode === "prepare"
+        folder: stored.folder, file: stored.file, publications: stored.analyzed.publications.length,
+        citations: stored.analyzed.citationEdges.length, reused: stored.analyzed.pdfAnalysis?.reused ?? 0,
+        extracted: stored.analyzed.pdfAnalysis?.extracted ?? 0, prepared: false
       });
-    });
-  }
-
-  async function saveResult() {
-    if (!result || !selection) return;
-    await perform("Saving workbook", async () => {
-      const canWrite = await requestFolderWrite(selection.folder);
-      const folder = await commitFiles(selection.folder, [result.file], canWrite);
-      const next = await inspectFolder(folder);
-      onSelect({ ...next, bibliography: undefined });
-      setResult({ ...result, folder });
-      setMessage(canWrite ? "Saved " + result.file.name + " in the selected folder."
-        : "Download the updated workbook to keep the folder copy.");
+      setMessage("Saved citation results in " + stored.file.name + ".");
     });
   }
 
@@ -277,35 +345,47 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
       {working && <p role="status" className="form-success">{working}…</p>}
       {message && <p className="form-success" role="status">{message}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      {downloads.length > 0 && <div className="profile-actions" aria-label="Unsaved files">
-        {downloads.map((file) => <button key={file.name} type="button" className="secondary-action"
-          onClick={() => downloadSourceFile(file.name, file)}>Download {file.name}</button>)}
-      </div>}
       <ol className="import-steps">
         <ImportStep title="Choose the local folder" status={multipleWorkbooks ? "Multiple workbooks" : selection ? "Selected" : "Not selected"}>
           <div className="profile-actions">
-            <FolderPicker sourceName={selection?.folder.name} disabled={Boolean(working)} onSelect={resetChoice} />
+            <FolderPicker sourceName={selection?.folder.name} disabled={Boolean(working)} writable onSelect={resetChoice} />
             {selection && <button type="button" className="secondary-action" disabled={Boolean(working)} onClick={() => resetChoice()}>Clear folder selection</button>}
           </div>
           {multipleWorkbooks && <p className="form-error" role="alert">
             Only one Excel metadata file can exist per folder. Move the extra workbooks out of this folder and select it again.
           </p>}
-          {ready && !selection?.workbook && <p>A new workbook will be created when you save the researcher.</p>}
           {selection?.workbook && <p>Workbook: <strong>{selection.workbook.name}</strong></p>}
           {selection?.workbookError && <p>{selection.workbookError}</p>}
         </ImportStep>
 
-        <ImportStep title="Identify the researcher" status={!ready ? "Waiting for a valid folder" : researcher ? "Identified" : "Name needed"}>
-          {ready && <form onSubmit={(event) => { event.preventDefault(); void saveResearcher(); }}>
-            <label>Researcher name{" "}
-              <input value={nameDraft ?? researcher} disabled={Boolean(working)}
-                onChange={(event) => setNameDraft(event.target.value)} />
+        <ImportStep title="Identify the researcher" status={!ready ? "Waiting for a valid folder" : !selection?.workbook ? "Creating workbook" : researcher ? "Identified" : "Name needed"}>
+          {ready && selection?.workbook && <form onSubmit={(event) => { event.preventDefault(); void saveResearcher(); }}>
+            <label>
+              <span>Researcher name</span>
+              <input value={identity.name} disabled={Boolean(working)}
+                onChange={(event) => setIdentityDraft({ ...identity, name: event.target.value })} />
             </label>
-            {selection?.inspection?.researcher && <p>Read from the selected workbook.</p>}
+            <label>
+              <span>ORCID (optional)</span>
+              <input placeholder="0000-0002-1825-0097" value={identity.orcid} aria-invalid={Boolean(identityErrors.orcid)}
+                disabled={Boolean(working)} onChange={(event) => setIdentityDraft({ ...identity, orcid: event.target.value })} />
+              {identityErrors.orcid && <span className="field-error">{identityErrors.orcid}</span>}
+            </label>
+            <label>
+              <span>Google Scholar profile (optional)</span>
+              <input placeholder="https://scholar.google.com/citations?user=..." value={identity.scholarUrl}
+                aria-invalid={Boolean(identityErrors.scholarUrl)} disabled={Boolean(working)}
+                onChange={(event) => setIdentityDraft({ ...identity, scholarUrl: event.target.value })} />
+              {identityErrors.scholarUrl && <span className="field-error">{identityErrors.scholarUrl}</span>}
+            </label>
+            <p>ORCID and Google Scholar are optional. They are used to find open copies when recovering PDFs.</p>
+            {selection.inspection?.researcher && <p>Read from the selected workbook.</p>}
             <div className="profile-actions">
-              <button type="submit" className="primary-action" disabled={Boolean(working) || !(nameDraft ?? researcher).trim()}>Save researcher</button>
+              <button type="submit" className="primary-action" disabled={Boolean(working) || !identity.name.trim()
+                || Boolean(identityErrors.orcid || identityErrors.scholarUrl)}>Save researcher</button>
               {researcher && <button type="button" className="secondary-action" disabled={Boolean(working)}
-                onClick={() => void clearStep({ action: "researcher", name: "" }, "Clear the researcher name in this folder’s workbook?")}>Clear researcher</button>}
+                onClick={() => void clearStep({ action: "researcher", name: "", orcid: "", scholarUrl: "" },
+                  "Clear the researcher name, ORCID, and Google Scholar profile in this folder’s workbook?")}>Clear researcher</button>}
             </div>
           </form>}
         </ImportStep>
@@ -314,8 +394,8 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
           : entries.length ? entries.length + " publications"
           : selection?.inspection?.publicationCount ? "Workbook metadata found" : "BibTeX needed"}>
           {ready && selection && <>
-            <p>{entries.length ? selection.bibliography !== undefined ? "Working list from publications.bib." : "Publication list read from the workbook."
-              : "Choose a BibTeX file with the publications to import."}</p>
+            <p>{entries.length ? selection.bibliography !== undefined ? "Saving this list into the workbook." : "Publication list saved in the workbook."
+              : "Choose a BibTeX file. Its publications are added to the workbook."}</p>
             <div className="profile-actions">
               <label>{entries.length ? "Replace BibTeX" : "Choose BibTeX"}
                 <input type="file" accept=".bib,application/x-bibtex,text/plain" disabled={Boolean(working)} onChange={(event) => {
@@ -334,9 +414,6 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
             </div>
             {(entries.length > 0 || (selection.inspection?.publicationCount ?? 0) > 0) && <>
               <div className="profile-actions">
-                <button type="button" className="secondary-action" disabled={Boolean(working) || !researcher || !entries.length ||
-                  Boolean(selection.current?.data.publications.length && selection.bibliography === undefined)}
-                  onClick={() => void runAnalysis("prepare")}>Prepare workbook</button>
                 <button type="button" className="secondary-action" disabled={Boolean(working)} onClick={() => void clearStep(
                   { action: "clear-bibliography" },
                   "Clear the publication list and citation results from the workbook and empty publications.bib? PDF files stay in the folder."
@@ -362,7 +439,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
         <ImportStep title="Provide the PDFs" status={!entries.length ? "Waiting for publications" : !finished ? "Checking PDFs"
           : linked + " of " + entries.length + " PDFs linked"}>
           {ready && selection && entries.length > 0 && <>
-            <p>Use PDFs in the folder, recover missing ones, or choose a replacement for an individual paper.</p>
+            <p>Use PDFs in the folder, recover missing ones, or choose a replacement for an individual paper. Recovery uses a direct PDF link, then the saved ORCID or Google Scholar profile.</p>
             {!selection.folder.handle && <p>Add PDFs to the folder and reopen it to refresh the list.</p>}
             <div className="profile-actions">
               <button type="button" className="secondary-action" disabled={Boolean(working) || !finished || linked === entries.length || !selection.folder.handle || selection.inspection?.pdfLinksCleared}
@@ -411,7 +488,6 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
               <p role="status">{result.prepared ? result.publications + " publications prepared."
                 : result.citations + " citation links. Read " + result.extracted + " PDFs and reused " + result.reused + " cached PDFs."}</p>
               <div className="profile-actions">
-                <button type="button" className="secondary-action" disabled={Boolean(working)} onClick={() => void saveResult()}>Save {result.file.name}</button>
                 <button type="button" className="primary-action" disabled={Boolean(working)} onClick={() => onVisualize(result)}>Open workbook in visualization</button>
               </div>
             </div>

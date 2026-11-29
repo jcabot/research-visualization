@@ -245,15 +245,100 @@ export function normalizeDoi(value: string | null | undefined): string | null {
   return normalized || null;
 }
 
-export function normalizedTitleYear(title: string, year: number): string {
-  const normalizedTitle = title
+export function normalizedTitle(title: string): string {
+  return title
     .normalize("NFKD")
     .toLowerCase()
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
     .replace(/\s+/g, " ");
-  return `${normalizedTitle}|${year}`;
+}
+
+export function normalizedTitleYear(title: string, year: number): string {
+  return `${normalizedTitle(title)}|${year}`;
+}
+
+export type PdfLookupWork = { key: string; title: string; doi?: string };
+export type PdfCandidate = { key: string; url: string };
+
+export async function findPdfCandidates(
+  profile: { orcid: string; scholarUrl: string },
+  works: PdfLookupWork[],
+  fetcher: typeof fetch = fetch
+): Promise<PdfCandidate[]> {
+  const byDoi = new Map<string, string>();
+  const byTitle = new Map<string, string>();
+  const remember = (title: string, doi: string | null | undefined, url: string | undefined) => {
+    if (!url || !isDirectPdfUrl(url)) return;
+    const normalized = normalizeDoi(doi?.replace(/\\/g, ""));
+    if (normalized && !byDoi.has(normalized)) byDoi.set(normalized, url);
+    const label = normalizedTitle(title);
+    if (label && !byTitle.has(label)) byTitle.set(label, url);
+  };
+
+  if (profile.scholarUrl) {
+    try {
+      for (const publication of await fetchScholarPublications(profile.scholarUrl, fetcher)) {
+        remember(publication.title, publication.doi, publication.sources.pdf);
+      }
+    } catch {
+      // A blocked Scholar profile still leaves ORCID matches available.
+    }
+  }
+  const orcid = profile.orcid.trim().replace(/^https?:\/\/(?:www\.)?orcid\.org\//i, "");
+  if (/^(?:\d{4}-){3}\d{3}[\dX]$/i.test(orcid)) {
+    try {
+      await rememberOpenAlexPdfs(orcid.toUpperCase(), fetcher, remember);
+    } catch {
+      // Open-access lookup is optional when the ORCID service is unavailable.
+    }
+  }
+
+  return works.flatMap((work) => {
+    const url = byDoi.get(normalizeDoi(work.doi?.replace(/\\/g, "")) ?? "") ?? byTitle.get(normalizedTitle(work.title));
+    return url ? [{ key: work.key, url }] : [];
+  });
+}
+
+async function rememberOpenAlexPdfs(
+  orcid: string,
+  fetcher: typeof fetch,
+  remember: (title: string, doi: string | undefined, url: string | undefined) => void
+): Promise<void> {
+  let cursor = "*";
+  for (let page = 0; page < 5 && cursor; page += 1) {
+    const url = new URL("https://api.openalex.org/works");
+    url.searchParams.set("filter", `authorships.author.orcid:https://orcid.org/${orcid}`);
+    url.searchParams.set("per-page", "200");
+    url.searchParams.set("cursor", cursor);
+    url.searchParams.set("mailto", "research-atlas@example.com");
+    const response = await fetchUpstream(url, fetcher, "OpenAlex", "application/json");
+    const body = await response.json() as {
+      results?: unknown;
+      meta?: { next_cursor?: string | null };
+    };
+    if (!Array.isArray(body.results)) return;
+    for (const item of body.results) {
+      if (!item || typeof item !== "object") continue;
+      const record = item as {
+        display_name?: unknown;
+        doi?: unknown;
+        best_oa_location?: { pdf_url?: unknown } | null;
+        open_access?: { oa_url?: unknown } | null;
+      };
+      const pdf = typeof record.best_oa_location?.pdf_url === "string"
+        ? record.best_oa_location.pdf_url
+        : typeof record.open_access?.oa_url === "string" ? record.open_access.oa_url : undefined;
+      remember(
+        typeof record.display_name === "string" ? record.display_name : "",
+        typeof record.doi === "string" ? record.doi : undefined,
+        pdf
+      );
+    }
+    cursor = body.meta?.next_cursor ?? "";
+    if (body.results.length < 200) break;
+  }
 }
 
 function stablePublicationId(doi: string | null, title: string, year: number): string {

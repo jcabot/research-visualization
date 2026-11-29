@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   decodeBibtexText,
+  findPdfCandidates,
   mergePublications,
   normalizeDoi,
   parseBibtex,
@@ -153,6 +154,39 @@ describe("incremental merge", () => {
 
     expect(result).toMatchObject({ imported: 2, existing: 0, duplicates: 1 });
     expect(result.publications).toHaveLength(2);
+  });
+
+  it("matches open PDFs from a Scholar profile and an ORCID record", async () => {
+    const scholarHtml = await readFile(scholarFixture, "utf8");
+    const openAlex = {
+      results: [{
+        display_name: "An Interesting Paper",
+        doi: "https://doi.org/10.1000/example",
+        best_oa_location: { pdf_url: "https://example.org/interesting.pdf" },
+        open_access: { oa_url: "https://example.org/landing" }
+      }],
+      meta: { next_cursor: null }
+    };
+    const fetcher: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("scholar.google")) return new Response(scholarHtml, { status: 200 });
+      if (url.includes("api.openalex.org")) return new Response(JSON.stringify(openAlex), { status: 200 });
+      return new Response("missing", { status: 404 });
+    };
+
+    const pdfs = await findPdfCandidates({
+      orcid: "0000-0002-1825-0097",
+      scholarUrl: "https://scholar.google.com/citations?user=abc"
+    }, [
+      { key: "scholar-only", title: "Scholar-only Result" },
+      { key: "interesting", title: "Different title", doi: "10.1000/EXAMPLE" },
+      { key: "absent", title: "Not in either source" }
+    ], fetcher);
+
+    expect(pdfs).toEqual([
+      { key: "scholar-only", url: "https://example.org/scholar-only.pdf" },
+      { key: "interesting", url: "https://example.org/interesting.pdf" }
+    ]);
   });
 });
 

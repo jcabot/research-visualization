@@ -2,11 +2,12 @@ import { useRef, useState } from "react";
 
 import { directoryPicker, folderFromFiles, inspectFolder, readDirectory, type DatasetFolder, type InspectedFolder } from "./folder";
 
-export function FolderPicker({ onSelect, onFolder, onWorkbook, disabled = false, sourceName }: {
+export function FolderPicker({ onSelect, onFolder, onWorkbook, disabled = false, writable = false, sourceName }: {
   onSelect?: (selection: InspectedFolder) => void;
   onFolder?: (folder: DatasetFolder) => void;
   onWorkbook?: (file: File) => void;
   disabled?: boolean;
+  writable?: boolean;
   sourceName?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -32,7 +33,7 @@ export function FolderPicker({ onSelect, onFolder, onWorkbook, disabled = false,
 
   function chooseFolder() {
     const pick = directoryPicker();
-    if (pick) void select(async () => readDirectory(await pick.call(window)));
+    if (pick) void select(async () => readDirectory(await pick.call(window, { mode: writable ? "readwrite" : "read" })));
     else input.current?.click();
   }
 
@@ -52,7 +53,7 @@ export function FolderPicker({ onSelect, onFolder, onWorkbook, disabled = false,
       <input ref={input} hidden type="file" {...{ webkitdirectory: "" }} onChange={(event) => {
         const files = Array.from(event.currentTarget.files ?? []);
         event.currentTarget.value = "";
-        if (files.length) void select(() => folderFromFiles(files));
+        void select(() => folderFromFiles(files));
       }} />
       {onWorkbook && <input ref={workbookInput} hidden type="file" accept=".xlsx" onChange={(event) => {
         const file = event.currentTarget.files?.[0];
