@@ -255,25 +255,24 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
       const discovered = new Map<string, string>();
       const orcid = selection.inspection?.orcid ?? "";
       const scholarUrl = selection.inspection?.scholarUrl ?? "";
-      if (orcid || scholarUrl) {
-        try {
-          const found = await api<{ pdfs: { key: string; url: string }[] }>("/api/imports/pdf-candidates", {
-            method: "POST",
-            body: {
-              orcid, scholarUrl,
-              works: entries.map((entry) => ({
-                key: entry.key,
-                title: papers.get(entry.key)?.title ?? entry.title,
-                doi: entry.doi ?? papers.get(entry.key)?.doi
-              }))
-            },
-            signal
-          });
-          for (const item of found.pdfs) discovered.set(item.key, item.url);
-        } catch (caught) {
-          signal.throwIfAborted();
-          if (!(caught instanceof Error)) throw caught;
-        }
+      try {
+        const found = await api<{ pdfs: { key: string; url: string }[] }>("/api/imports/pdf-candidates", {
+          method: "POST",
+          body: {
+            orcid, scholarUrl,
+            works: entries.map((entry) => ({
+              key: entry.key,
+              title: papers.get(entry.key)?.title ?? entry.title,
+              doi: entry.doi ?? papers.get(entry.key)?.doi,
+              authors: papers.get(entry.key)?.authors ?? []
+            }))
+          },
+          signal
+        });
+        for (const item of found.pdfs) discovered.set(item.key, item.url);
+      } catch (caught) {
+        signal.throwIfAborted();
+        if (!(caught instanceof Error)) throw caught;
       }
       let recovered = 0;
       let unavailable = 0;
@@ -437,7 +436,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
         <ImportStep title="Provide the PDFs" status={!entries.length ? "Waiting for publications" : !finished ? "Checking PDFs"
           : linked + " of " + entries.length + " PDFs linked"}>
           {ready && selection && entries.length > 0 && <>
-            <p>Use PDFs in the folder, recover missing ones, or choose a replacement for an individual paper. Recovery uses a direct PDF link, then the saved ORCID or Google Scholar profile.</p>
+            <p>Use PDFs in the folder, recover missing ones, or choose a replacement for an individual paper. Recovery uses a direct PDF link, then the saved ORCID or Google Scholar profile. If neither has a PDF, it searches arXiv for the same title and authors.</p>
             {!selection.folder.handle && <p>Add PDFs to the folder and reopen it to refresh the list.</p>}
             <div className="profile-actions">
               <button type="button" className="secondary-action" disabled={Boolean(working) || !finished || linked === entries.length || !selection.folder.handle || selection.inspection?.pdfLinksCleared}

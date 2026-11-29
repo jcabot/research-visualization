@@ -197,6 +197,35 @@ describe("incremental merge", () => {
     ]);
   });
 
+  it("uses an arXiv version with the same title and authors when no direct PDF exists", async () => {
+    const atom = `<?xml version="1.0" encoding="UTF-8"?>
+      <feed xmlns="http://www.w3.org/2005/Atom">
+        <entry>
+          <title>Towards Migrating Neural Network Implementations</title>
+          <author><name>Ada Lovelace</name></author>
+          <link title="pdf" href="https://arxiv.org/pdf/0000.00000" type="application/pdf"/>
+        </entry>
+        <entry>
+          <title>Towards Migrating Neural Network Implementations</title>
+          <author><name>Nadia Daoudi</name></author>
+          <author><name>Ivan Alfonso</name></author>
+          <author><name>Jordi Cabot</name></author>
+          <link title="pdf" href="http://arxiv.org/pdf/2511.02610v2" type="application/pdf"/>
+        </entry>
+      </feed>`;
+    const fetcher: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("export.arxiv.org")) return new Response(atom, { status: 200, headers: { "content-type": "application/atom+xml" } });
+      return new Response("missing", { status: 404 });
+    };
+    const pdfs = await findPdfCandidates({ orcid: "", scholarUrl: "" }, [
+      { key: "matched", title: "Towards Migrating Neural Network Implementations", authors: ["Nadia Daoudi", "Iván Alfonso", "Jordi Cabot"] },
+      { key: "other-authors", title: "Towards Migrating Neural Network Implementations", authors: ["Ada Lovelace", "Grace Hopper"] },
+      { key: "no-authors", title: "Towards Migrating Neural Network Implementations" }
+    ], fetcher);
+    expect(pdfs).toEqual([{ key: "matched", url: "https://arxiv.org/pdf/2511.02610v2" }]);
+  });
+
   it("downloads a public PDF and rejects a link that is not a PDF", async () => {
     const bytes = new TextEncoder().encode("%PDF-1.4\ntrailer\n%%EOF");
     const fetcher: typeof fetch = async (input) => {

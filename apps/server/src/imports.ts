@@ -259,7 +259,7 @@ export function normalizedTitleYear(title: string, year: number): string {
   return `${normalizedTitle(title)}|${year}`;
 }
 
-export type PdfLookupWork = { key: string; title: string; doi?: string };
+export type PdfLookupWork = { key: string; title: string; doi?: string; authors?: string[] };
 export type PdfCandidate = { key: string; url: string };
 
 export async function findPdfCandidates(
@@ -295,10 +295,97 @@ export async function findPdfCandidates(
     }
   }
 
-  return works.flatMap((work) => {
+  const found = new Map<string, string>();
+  for (const work of works) {
     const url = byDoi.get(normalizeDoi(work.doi?.replace(/\\/g, "")) ?? "") ?? byTitle.get(normalizedTitle(work.title));
+    if (url) found.set(work.key, url);
+  }
+  const missing = works.filter((work) => !found.has(work.key));
+  if (missing.length) {
+    try {
+      for (const candidate of await findArxivPdfs(missing, fetcher)) found.set(candidate.key, candidate.url);
+    } catch {
+      // A title search is optional when arXiv is unavailable.
+    }
+  }
+  return works.flatMap((work) => {
+    const url = found.get(work.key);
     return url ? [{ key: work.key, url }] : [];
   });
+}
+
+const arxivBatchSize = 8;
+const arxivPauseMs = 3_000;
+
+async function findArxivPdfs(works: PdfLookupWork[], fetcher: typeof fetch): Promise<PdfCandidate[]> {
+  const pending = works.filter((work) => normalizedTitle(work.title) && surnames(work.authors ?? []).size > 0);
+  const found: PdfCandidate[] = [];
+  for (let index = 0; index < pending.length; index += arxivBatchSize) {
+    if (index > 0) await new Promise((resolve) => setTimeout(resolve, arxivPauseMs));
+    const batch = pending.slice(index, index + arxivBatchSize);
+    const entries = await searchArxiv(batch.map((work) => work.title), fetcher);
+    for (const work of batch) {
+      const match = entries.find((entry) => samePaper(work, entry));
+      if (match) found.push({ key: work.key, url: match.pdf });
+    }
+  }
+  return found;
+}
+
+type ArxivHit = { title: string; authors: string[]; pdf: string };
+
+async function searchArxiv(titles: string[], fetcher: typeof fetch): Promise<ArxivHit[]> {
+  const phrases = titles.map((title) => title.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+  if (!phrases.length) return [];
+  const url = new URL("https://export.arxiv.org/api/query");
+  url.searchParams.set("search_query", phrases.map((title) => `ti:"${title}"`).join(" OR "));
+  url.searchParams.set("start", "0");
+  url.searchParams.set("max_results", String(Math.min(50, phrases.length * 3)));
+  const response = await fetchUpstream(url, fetcher, "arXiv", "application/atom+xml");
+  const $ = load(await response.text(), { xmlMode: true });
+  const hits: ArxivHit[] = [];
+  $("entry").each((_, element) => {
+    const entry = $(element);
+    const pdf = arxivPdfUrl(entry.children("link").filter((_, link) => {
+      const item = $(link);
+      return item.attr("title") === "pdf" || item.attr("type") === "application/pdf";
+    }).first().attr("href"));
+    const title = entry.children("title").text();
+    if (!pdf || !normalizedTitle(title)) return;
+    hits.push({
+      title,
+      authors: entry.children("author").map((_, author) => $(author).children("name").text()).get(),
+      pdf
+    });
+  });
+  return hits;
+}
+
+function arxivPdfUrl(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const upgraded = value.trim().replace(/^http:\/\/((?:export\.)?arxiv\.org)\//i, "https://$1/");
+  return isDirectPdfUrl(upgraded) ? upgraded : undefined;
+}
+
+function samePaper(work: PdfLookupWork, entry: ArxivHit): boolean {
+  if (normalizedTitle(work.title) !== normalizedTitle(entry.title)) return false;
+  const left = surnames(work.authors ?? []);
+  const right = surnames(entry.authors);
+  if (left.size === 0 || left.size !== right.size) return false;
+  for (const name of left) if (!right.has(name)) return false;
+  return true;
+}
+
+function surnames(names: readonly string[]): Set<string> {
+  const result = new Set<string>();
+  for (const name of names) {
+    const normalized = name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z\s,]/g, " ").replace(/\s+/g, " ").trim();
+    if (!normalized) continue;
+    const comma = normalized.indexOf(",");
+    const surname = (comma >= 0 ? normalized.slice(0, comma) : normalized.split(" ").at(-1) ?? "").trim();
+    if (surname) result.add(surname);
+  }
+  return result;
 }
 
 async function rememberOpenAlexPdfs(

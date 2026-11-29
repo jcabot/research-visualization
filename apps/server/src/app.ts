@@ -41,7 +41,8 @@ const pdfCandidateRequestSchema = z.object({
   works: z.array(z.object({
     key: z.string().trim().min(1).max(300),
     title: z.string().trim().max(2_000),
-    doi: z.string().trim().max(500).optional()
+    doi: z.string().trim().max(500).optional(),
+    authors: z.array(z.string().trim().min(1).max(300)).max(50).optional()
   }).strict()).max(2_000)
 }).strict();
 
