@@ -1,1 +1,0 @@
-This paper titled "Low-Code Flutter Application Development Solution" by Atefeh Nirumand Jazi, Iván Alfonso, Jordi Cabot was published in 2024 at MoDELS (Companion). Topics: low-code.

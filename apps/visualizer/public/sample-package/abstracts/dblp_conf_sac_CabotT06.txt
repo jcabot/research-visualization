@@ -1,1 +1,0 @@
-This paper titled "Transforming OCL constraints: a context change approach" by Jordi Cabot, Ernest Teniente was published in 2006 at SAC. Topics: OCL, model transformation, constraints.

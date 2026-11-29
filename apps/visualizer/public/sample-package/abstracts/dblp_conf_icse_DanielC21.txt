@@ -1,1 +1,0 @@
-This paper titled "The Software Challenges of Building Smart Chatbots" by Gwendal Daniel, Jordi Cabot was published in 2021 at ICSE (Companion Volume). Topics: chatbot.

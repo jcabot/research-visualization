@@ -1,1 +1,0 @@
-This paper titled "fREX: fUML-based reverse engineering of executable behavior for software dynamic analysis" by Alexander Bergmayr, Hugo Bruneliere, Jordi Cabot et al. was published in 2016 at MiSE@ICSE.

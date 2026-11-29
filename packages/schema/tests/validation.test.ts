@@ -1,42 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { isValidOrcid, isValidOptionalHttpUrl, isValidScholarProfileUrl } from "../src/profile";
-import { validatePackageData } from "../src/validation";
 import { workspaceSchema } from "../src/workspace";
 
-describe("validatePackageData", () => {
-  it("accepts a minimal consistent package", () => {
-    const manifest = {
-      schema_version: "1.0.0",
-      created_at: "2026-05-25T00:00:00Z",
-      created_by: "test",
-      researcher: { name: "Ada Lovelace" },
-      files: {
-        workbook: "publications.xlsx",
-        dataset: "researcher_dataset.json",
-        graph: "citation_graph.json",
-        bibtex: "combined.bib"
-      },
-      counts: { publications: 1, citation_edges: 0, pdfs: 0, review_issues_open: 0 }
-    };
-    const dataset = {
-      schema_version: "1.0.0",
-      researcher: { name: "Ada Lovelace" },
-      publications: [
-        {
-          id: "pub_1843_notes",
-          title: "Notes",
-          authors: ["Ada Lovelace"],
-          year: 1843,
-          type: "journal"
-        }
-      ]
-    };
-    const graph = { schema_version: "1.0.0", edges: [] };
-
-    expect(validatePackageData(manifest, dataset, graph)).toEqual({ ok: true, errors: [] });
-  });
-
-  it("strips leftover DBLP fields from stored workspaces", () => {
+describe("workspaceSchema", () => {
+  it("reads older workspaces and retains publication funding", () => {
     const workspace = workspaceSchema.parse({
       profile: {
         name: "Ada",
@@ -45,8 +12,15 @@ describe("validatePackageData", () => {
         orcid: "",
         homepage: ""
       },
-      publications: [],
-      fundingRecords: [],
+      publications: [{
+        id: "notes",
+        title: "Notes",
+        authors: ["Ada Lovelace"],
+        year: 1843,
+        type: "journal",
+        funding: [{ project_name: "Analytical Engine", confidence: "high" }]
+      }],
+      fundingRecords: [{ project_name: "Legacy workspace record", confidence: "low" }],
       citationEdges: [],
       reviewIssues: [],
       stages: {
@@ -71,6 +45,12 @@ describe("validatePackageData", () => {
       orcid: "",
       homepage: ""
     });
+    expect(workspace.publications[0].funding).toEqual([
+      { project_name: "Analytical Engine", confidence: "high" }
+    ]);
+    expect(workspace).not.toHaveProperty("stages");
+    expect(workspace).not.toHaveProperty("reviewIssues");
+    expect(workspace).not.toHaveProperty("fundingRecords");
     expect(workspace.lastImports).toEqual({
       scholar: "2026-02-01T00:00:00.000Z"
     });

@@ -1,1 +1,0 @@
-This article titled "Efficient model similarity estimation with robust hashing" by Salvador Martínez 0001, Sébastien Gérard, Jordi Cabot was published in 2022 at Softw. Syst. Model..

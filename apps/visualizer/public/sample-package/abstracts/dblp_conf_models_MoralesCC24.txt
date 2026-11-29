@@ -1,1 +1,0 @@
-This paper titled "A DSL for Testing LLMs for Fairness and Bias" by Sergio Morales 0001, Robert Clarisó, Jordi Cabot was published in 2024 at MODELS. Topics: domain-specific language, testing, bias.

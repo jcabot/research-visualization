@@ -1,1 +1,0 @@
-This paper titled "Engaging End-Users in the Collaborative Development of Domain-Specific Modelling Languages" by Javier Luis Cánovas Izquierdo, Jordi Cabot, Jesús J. López-Fernández et al. was published in 2013 at CDVE. Topics: domain-specific language.

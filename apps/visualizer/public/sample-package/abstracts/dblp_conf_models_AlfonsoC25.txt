@@ -1,1 +1,0 @@
-This paper titled "Teaching low-code development with BESSER" by Iván Alfonso, Jordi Cabot was published in 2025 at MODELS-C. Topics: low-code, education.

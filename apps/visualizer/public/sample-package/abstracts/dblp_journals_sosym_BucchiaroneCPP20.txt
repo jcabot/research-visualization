@@ -1,1 +1,0 @@
-This article titled "Grand challenges in model-driven engineering: an analysis of the state of the research" by Antonio Bucchiarone, Jordi Cabot, Richard F. Paige et al. was published in 2020 at Softw. Syst. Model.. Topics: model-driven engineering.

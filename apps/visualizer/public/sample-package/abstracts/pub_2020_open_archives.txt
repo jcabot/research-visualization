@@ -1,1 +1,0 @@
-An open archive pipeline for collecting, validating, and publishing research software artifacts.

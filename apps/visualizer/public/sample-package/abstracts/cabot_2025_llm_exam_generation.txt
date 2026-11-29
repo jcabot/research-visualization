@@ -1,1 +1,0 @@
-We present lessons learned from an industrial project on using large language models for automated exam generation. We discuss the challenges of ensuring reliability, fairness, and quality in LLM-generated assessments, and propose strategies for human-in-the-loop validation.

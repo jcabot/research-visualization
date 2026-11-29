@@ -1,1 +1,0 @@
-This paper titled "Application of the Tree-of-Thoughts Framework to LLM-Enabled Domain Modeling" by Jonathan Silva Mercado, Qin Ma 0002, Jordi Cabot et al. was published in 2024 at ER. Topics: large language models.

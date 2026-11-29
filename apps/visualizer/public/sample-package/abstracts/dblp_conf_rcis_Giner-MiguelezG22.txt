@@ -1,1 +1,0 @@
-This paper titled "Enabling Content Management Systems as an Information Source in Model-Driven Projects" by Joan Giner-Miguelez, Abel Gómez 0001, Jordi Cabot was published in 2022 at RCIS. Topics: model-driven engineering.

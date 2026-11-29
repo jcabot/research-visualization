@@ -1,1 +1,0 @@
-This paper explores the use of large language models to automatically generate IFML-like GUI models from mock-up designs. We evaluate the accuracy and completeness of LLM-generated models compared to manually created ones, identifying both strengths and limitations of this approach.

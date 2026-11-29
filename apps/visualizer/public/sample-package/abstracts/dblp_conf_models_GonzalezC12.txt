@@ -1,1 +1,0 @@
-This paper titled "ATLTest: A White-Box Test Generation Approach for ATL Transformations" by Carlos A. González, Jordi Cabot was published in 2012 at MoDELS. Topics: model transformation.

@@ -1,139 +1,87 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { homedir } from "node:os";
 
-import { workspaceSchema } from "@research-vis/schema";
-import type { Workspace } from "@research-vis/schema";
+import { createEmptyWorkspace, visualizationSourceSchema, workspaceSchema } from "@research-vis/schema";
+import type { VisualizationData, Workspace } from "@research-vis/schema";
 
-export type StoredUser = {
-  uid: string;
-  email: string;
-  passwordHash: string;
-  createdAt: string;
-};
-
-type UsersFile = {
-  users: StoredUser[];
-};
-
-const defaultStages: Workspace["stages"] = {
-  profiles: "active",
-  collect: "pending",
-  review: "pending",
-  analyze: "pending",
-  export: "pending"
-};
-
-export function createEmptyWorkspace(): Workspace {
-  return {
-    profile: {
-      name: "",
-      scholarUrl: "",
-      orcid: "",
-      homepage: ""
-    },
-    publications: [],
-    fundingRecords: [],
-    citationEdges: [],
-    reviewIssues: [],
-    stages: { ...defaultStages },
-    collectionLog: [],
-    collectionStatus: "idle",
-    error: null,
-    lastImports: {}
-  };
-}
+const PUBLICATION_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 export class FileStore {
-  private readonly dataDir: string;
+  private readonly workspacePath: string;
+  private readonly pdfDir: string;
   private operationQueue: Promise<void> = Promise.resolve();
 
-  constructor(dataDir = process.env.DATA_DIR ?? path.join(process.cwd(), "data")) {
-    this.dataDir = path.resolve(dataDir);
+  constructor(workspaceFile = path.join(homedir(), ".research-atlas", "workspace.json")) {
+    this.workspacePath = path.resolve(workspaceFile);
+    const directory = path.dirname(this.workspacePath);
+    const legacyWorkspace = path.basename(this.workspacePath) === "workspace.json"
+      && /^[0-9a-f-]{36}$/.test(path.basename(directory))
+      && path.basename(path.dirname(directory)) === "workspaces";
+    this.pdfDir = legacyWorkspace ? path.join(directory, "pdfs") : `${this.workspacePath}.pdfs`;
   }
 
-  async initialize(): Promise<void> {
-    await mkdir(this.workspacesDir(), { recursive: true });
+  async getWorkspace(): Promise<Workspace> {
+    return workspaceSchema.parse(await this.readWorkspaceFile());
+  }
+
+  async getDataset(portable = false): Promise<VisualizationData> {
+    const data = visualizationSourceSchema.parse(await this.readWorkspaceFile());
+    return {
+      ...data,
+      publications: data.publications.map((publication) => {
+        const { id, files } = publication;
+        const api = `/api/workspace/publications/${encodeURIComponent(id)}/pdf`;
+        const relative = files.pdf === api && PUBLICATION_ID.test(id) ? this.pdfReference(id) : files.pdf;
+        if (!relative || !this.localPdfPath(relative)) return publication;
+        return { ...publication, files: { ...files, pdf: portable ? relative : api } };
+      })
+    };
+  }
+
+  private async readWorkspaceFile(): Promise<unknown> {
     try {
-      await readFile(this.usersPath(), "utf8");
+      const contents = await readFile(this.workspacePath, "utf8");
+      return JSON.parse(contents.replace(/^\uFEFF/, ""));
     } catch (error) {
       if (!isMissingFile(error)) {
         throw error;
       }
-      await this.atomicWriteJson(this.usersPath(), { users: [] } satisfies UsersFile);
-    }
-  }
-
-  async findUserByEmail(email: string): Promise<StoredUser | undefined> {
-    const users = await this.readUsers();
-    return users.users.find((user) => user.email === email);
-  }
-
-  async findUserByUid(uid: string): Promise<StoredUser | undefined> {
-    const users = await this.readUsers();
-    return users.users.find((user) => user.uid === uid);
-  }
-
-  async createUser(email: string, passwordHash: string): Promise<StoredUser> {
-    return this.exclusive(async () => {
-      const users = await this.readUsers();
-      if (users.users.some((user) => user.email === email)) {
-        throw new StoreConflictError("An account with this email already exists");
-      }
-
-      const user: StoredUser = {
-        uid: randomUUID(),
-        email,
-        passwordHash,
-        createdAt: new Date().toISOString()
-      };
-      users.users.push(user);
-      await this.atomicWriteJson(this.usersPath(), users);
-      await this.atomicWriteJson(this.workspacePath(user.uid), createEmptyWorkspace());
-      return user;
-    });
-  }
-
-  async getWorkspace(uid: string): Promise<Workspace> {
-    this.assertUid(uid);
-    try {
-      const contents = await readFile(this.workspacePath(uid), "utf8");
-      return workspaceSchema.parse(JSON.parse(contents));
-    } catch (error) {
-      if (!isMissingFile(error)) {
-        throw error;
-      }
-      const workspace = createEmptyWorkspace();
-      await this.atomicWriteJson(this.workspacePath(uid), workspace);
-      return workspace;
+      return createEmptyWorkspace();
     }
   }
 
   async updateWorkspace(
-    uid: string,
     update: (workspace: Workspace) => Workspace | Promise<Workspace>
   ): Promise<Workspace> {
-    this.assertUid(uid);
     return this.exclusive(async () => {
-      const current = await this.getWorkspace(uid);
+      const current = await this.getWorkspace();
       const next = workspaceSchema.parse(await update(current));
-      await this.atomicWriteJson(this.workspacePath(uid), next);
+      await this.atomicWriteJson(this.workspacePath, next);
       return next;
     });
   }
 
-  async writePdf(uid: string, publicationId: string, contents: Buffer): Promise<void> {
-    this.assertUid(uid);
+  async writePdf(publicationId: string, contents: Buffer): Promise<void> {
     const filename = this.safePublicationId(publicationId);
-    await mkdir(this.pdfDir(uid), { recursive: true });
-    await this.atomicWrite(this.pdfPath(uid, filename), contents);
+    await mkdir(this.pdfDir, { recursive: true });
+    await this.atomicWrite(this.pdfPath(filename), contents);
   }
 
-  async readPdf(uid: string, publicationId: string): Promise<Buffer | null> {
-    this.assertUid(uid);
-    const filename = this.safePublicationId(publicationId);
+  pdfReference(publicationId: string): string {
+    return `${encodeURIComponent(path.basename(this.pdfDir))}/${this.safePublicationId(publicationId)}.pdf`;
+  }
+
+  async readPdf(reference: string): Promise<Buffer | null> {
+    const filename = this.localPdfPath(reference);
+    if (!filename) return null;
     try {
-      return await readFile(this.pdfPath(uid, filename));
+      const [folder, resolved] = await Promise.all([
+        realpath(path.dirname(this.workspacePath)),
+        realpath(filename)
+      ]);
+      return isInside(folder, resolved) ? await readFile(resolved) : null;
     } catch (error) {
       if (isMissingFile(error)) {
         return null;
@@ -142,18 +90,22 @@ export class FileStore {
     }
   }
 
-  async clearPdfs(uid: string): Promise<void> {
-    this.assertUid(uid);
-    await rm(this.pdfDir(uid), { recursive: true, force: true });
+  private localPdfPath(reference: string): string | undefined {
+    try {
+      const filename = decodeURIComponent(reference);
+      if (path.isAbsolute(filename) || /[:\\\x00-\x1f]/.test(filename) || path.extname(filename).toLowerCase() !== ".pdf") {
+        return undefined;
+      }
+      const folder = path.dirname(this.workspacePath);
+      const resolved = path.resolve(folder, filename);
+      return isInside(folder, resolved) ? resolved : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
-  private async readUsers(): Promise<UsersFile> {
-    const contents = await readFile(this.usersPath(), "utf8");
-    const parsed = JSON.parse(contents) as Partial<UsersFile>;
-    if (!Array.isArray(parsed.users)) {
-      throw new Error("Invalid users data file");
-    }
-    return { users: parsed.users };
+  async deletePdf(publicationId: string): Promise<void> {
+    await rm(this.pdfPath(this.safePublicationId(publicationId)), { force: true });
   }
 
   private async exclusive<T>(operation: () => Promise<T>): Promise<T> {
@@ -186,45 +138,22 @@ export class FileStore {
     }
   }
 
-  private usersPath(): string {
-    return path.join(this.dataDir, "users.json");
-  }
-
-  private workspacesDir(): string {
-    return path.join(this.dataDir, "workspaces");
-  }
-
-  private workspaceDir(uid: string): string {
-    return path.join(this.workspacesDir(), uid);
-  }
-
-  private workspacePath(uid: string): string {
-    return path.join(this.workspaceDir(uid), "workspace.json");
-  }
-
-  private pdfDir(uid: string): string {
-    return path.join(this.workspaceDir(uid), "pdfs");
-  }
-
-  private pdfPath(uid: string, publicationId: string): string {
-    return path.join(this.pdfDir(uid), `${publicationId}.pdf`);
+  private pdfPath(publicationId: string): string {
+    return path.join(this.pdfDir, `${publicationId}.pdf`);
   }
 
   private safePublicationId(publicationId: string): string {
-    if (!/^[A-Za-z0-9_-]{1,128}$/.test(publicationId)) {
+    if (!PUBLICATION_ID.test(publicationId)) {
       throw new Error("Invalid publication ID");
     }
     return publicationId;
   }
-
-  private assertUid(uid: string): void {
-    if (!/^[0-9a-f-]{36}$/.test(uid)) {
-      throw new Error("Invalid user ID");
-    }
-  }
 }
 
-export class StoreConflictError extends Error {}
+function isInside(folder: string, filename: string): boolean {
+  const relative = path.relative(folder, filename);
+  return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
 
 function isMissingFile(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";

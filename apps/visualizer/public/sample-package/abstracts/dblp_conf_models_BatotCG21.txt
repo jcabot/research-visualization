@@ -1,1 +1,0 @@
-This paper titled "(Not) Yet Another Metamodel For Traceability" by Edouard R. Batot, Jordi Cabot, Sébastien Gérard was published in 2021 at MoDELS (Companion). Topics: metamodel.

@@ -1,1 +1,0 @@
-This paper titled "From Mock-Ups to IFML-Like GUI Models: Using Large Language Models in Web Engineering" by Atefeh Nirumand, Jordi Cabot was published in 2025 at ICWE. Topics: web, large language models, GUI modeling.

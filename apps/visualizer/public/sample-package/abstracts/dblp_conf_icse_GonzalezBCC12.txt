@@ -1,1 +1,0 @@
-This paper titled "EMFtoCSP: a tool for the lightweight verification of EMF models" by Carlos A. González, Fabian Büttner, Robert Clarisó et al. was published in 2012 at FormSERA@ICSE. Topics: verification.

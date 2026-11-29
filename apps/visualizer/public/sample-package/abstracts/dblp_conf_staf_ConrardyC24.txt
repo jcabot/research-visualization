@@ -1,1 +1,0 @@
-This paper titled "From image to UML: First results of image-based UML diagram generation using LLMs" by Aaron David Conrardy, Jordi Cabot was published in 2024 at STAF Workshops. Topics: UML.

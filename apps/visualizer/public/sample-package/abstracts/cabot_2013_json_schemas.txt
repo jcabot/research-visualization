@@ -1,1 +1,0 @@
-We present an approach for discovering implicit schemas in JSON data. By analyzing collections of JSON documents, our method extracts structural patterns and type information, producing formal schema descriptions that can be used for validation, documentation, and query optimization.

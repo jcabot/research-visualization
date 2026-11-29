@@ -1,1 +1,0 @@
-This paper titled "Distributed model-to-model transformation with ATL on MapReduce" by Amine Benelallam, Abel Gómez 0001, Massimo Tisi et al. was published in 2015 at SLE. Topics: model transformation.

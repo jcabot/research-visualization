@@ -1,1 +1,0 @@
-This paper titled "Automatic Generation of Test Cases for REST APIs: A Specification-Based Approach" by Hamza Ed-Douibi, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2018 at EDOC. Topics: REST API.

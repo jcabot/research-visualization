@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @research-vis/server dev & pnpm --filter @research-vis/admin dev",
+    "dev": "pnpm --parallel --filter @research-vis/server --filter @research-vis/admin run dev",
     "dev:admin": "pnpm --filter @research-vis/admin dev",
     "dev:server": "pnpm --filter @research-vis/server dev",
     "start": "pnpm --filter @research-vis/server start",

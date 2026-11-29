@@ -1,1 +1,0 @@
-This paper titled "Preface to the 1st Workshop on DevOps@MODELS" by Francis Bordeleau, Jean-Michel Bruel, Jordi Cabot et al. was published in 2019 at MoDELS (Companion).

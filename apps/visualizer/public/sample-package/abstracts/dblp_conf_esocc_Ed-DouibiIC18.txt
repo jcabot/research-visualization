@@ -1,1 +1,0 @@
-This paper titled "APIComposer: Data-Driven Composition of REST APIs" by Hamza Ed-Douibi, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2018 at ESOCC. Topics: REST API.

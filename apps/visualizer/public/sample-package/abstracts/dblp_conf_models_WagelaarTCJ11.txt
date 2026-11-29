@@ -1,1 +1,0 @@
-This paper titled "Towards a General Composition Semantics for Rule-Based Model Transformation" by Dennis Wagelaar, Massimo Tisi, Jordi Cabot et al. was published in 2011 at MoDELS. Topics: model transformation.

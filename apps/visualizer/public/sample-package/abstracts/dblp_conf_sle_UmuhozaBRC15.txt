@@ -1,1 +1,0 @@
-This paper titled "An empirical study on simplification of business process modeling languages" by Eric Umuhoza, Marco Brambilla 0001, Davide Ripamonti et al. was published in 2015 at SLE. Topics: empirical study.

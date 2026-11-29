@@ -1,1 +1,0 @@
-This paper titled "Continuing a Benchmark for UML and OCL Design and Analysis Tools" by Martin Gogolla, Jordi Cabot was published in 2016 at STAF Workshops. Topics: UML, OCL.

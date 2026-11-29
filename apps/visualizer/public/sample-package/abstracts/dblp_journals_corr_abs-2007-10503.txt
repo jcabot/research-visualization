@@ -1,1 +1,0 @@
-This article titled "A Model-based Chatbot Generation Approach to Converse with Open Data Sources" by Hamza Ed-Douibi, Javier Luis Cánovas Izquierdo, Gwendal Daniel et al. was published in 2020 at CoRR. Topics: chatbot.

@@ -1,1 +1,0 @@
-This paper titled "Generación Automática de Restricciones de Integridad: Estado del Arte" by Jordi Cabot, Ernest Teniente was published in 2005 at DSDM.

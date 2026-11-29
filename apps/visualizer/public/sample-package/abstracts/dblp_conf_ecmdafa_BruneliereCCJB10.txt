@@ -1,1 +1,0 @@
-This paper titled "Towards Model Driven Tool Interoperability: Bridging Eclipse and Microsoft Modeling Tools" by Hugo Bruneliere, Jordi Cabot, Cauê Clasen et al. was published in 2010 at ECMFA. Topics: model-driven engineering.

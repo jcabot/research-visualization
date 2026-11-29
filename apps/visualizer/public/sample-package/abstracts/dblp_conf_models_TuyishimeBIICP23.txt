@@ -1,1 +1,0 @@
-This paper titled "Bridging Workflow Automation Tools and EMF Modeling Ecosystems" by Adiel Tuyishime, Francesco Basciani, Ludovico Iovino et al. was published in 2023 at MoDELS (Companion).

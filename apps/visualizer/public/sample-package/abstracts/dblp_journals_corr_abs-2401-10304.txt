@@ -1,1 +1,0 @@
-This article titled "On the Readiness of Scientific Data for a Fair and Transparent Use in Machine Learning" by Joan Giner-Miguelez, Abel Gómez 0001, Jordi Cabot was published in 2024 at CoRR. Topics: machine learning.

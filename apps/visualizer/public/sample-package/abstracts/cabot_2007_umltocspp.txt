@@ -1,1 +1,0 @@
-We present UMLtoCSP, a tool for the formal verification of UML/OCL models using constraint programming. UMLtoCSP translates UML class diagrams annotated with OCL constraints into a constraint satisfaction problem, enabling automated checking of model properties.

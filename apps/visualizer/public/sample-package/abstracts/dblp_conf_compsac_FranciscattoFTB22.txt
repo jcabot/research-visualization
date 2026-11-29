@@ -1,1 +1,0 @@
-This paper titled "Talk to Your Data: a Chatbot System for Multidimensional Datasets" by Maria Helena Franciscatto, Marcos Didonet Del Fabro, Celio Trois et al. was published in 2022 at COMPSAC. Topics: chatbot.

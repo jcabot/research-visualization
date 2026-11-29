@@ -1,1 +1,0 @@
-This paper titled "Lightweight String Reasoning for OCL" by Fabian Büttner, Jordi Cabot was published in 2012 at ECMFA. Topics: OCL.

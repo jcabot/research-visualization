@@ -1,1 +1,0 @@
-This paper titled "Constraint Support in MDA Tools: A Survey" by Jordi Cabot, Ernest Teniente was published in 2006 at ECMDA-FA. Topics: constraints.

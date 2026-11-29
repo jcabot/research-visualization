@@ -1,1 +1,0 @@
-This paper titled "Analyzing rich-club behavior in open source projects" by Mattia Gasparini, Javier Luis Cánovas Izquierdo, Robert Clarisó et al. was published in 2019 at OpenSym. Topics: open source.

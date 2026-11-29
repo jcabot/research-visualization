@@ -1,1 +1,0 @@
-We present a systematic mapping study of software development with GitHub. We analyzed over 300 research papers to identify trends, gaps, and opportunities in GitHub-based software engineering research, covering topics from collaboration patterns to continuous integration practices.

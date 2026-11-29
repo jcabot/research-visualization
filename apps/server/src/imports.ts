@@ -69,6 +69,7 @@ export function parseScholarHtml(html: string, profileUrl: string): Publication[
       sources.pdf = new URL(pdfHref, profileUrl).toString();
     }
 
+    const totalCitations = parseCitationCount(row.text());
     publications.push({
       id: stablePublicationId(null, title, year),
       title,
@@ -78,7 +79,8 @@ export function parseScholarHtml(html: string, profileUrl: string): Publication[
       type: "unknown",
       subtype: null,
       doi: null,
-      citation_count: parseCitationCount(row.text()),
+      citation_count: totalCitations,
+      total_citations: totalCitations,
       citing_publications: [],
       cited_publications: [],
       keywords: [],
@@ -100,6 +102,8 @@ export function parseBibtex(text: string, scholarUrl: string): Publication[] {
   const entries = text.split(/^@(?=[a-zA-Z])/gm).filter(Boolean).map((entry) => `@${entry}`);
   const publications: Publication[] = [];
   for (const entry of entries) {
+    const key = /^@\w+\s*[({]\s*([^,\s]+)\s*,/.exec(entry)?.[1];
+    if (!key) continue;
     const fields = new Map<string, string>();
     for (const match of entry.matchAll(/(\w+)\s*=\s*\{((?:[^{}]|\{[^{}]*\})*)\}\s*,?|(\w+)\s*=\s*"([^"]*)"\s*,?/g)) {
       const fieldName = match[1] || match[3];
@@ -109,13 +113,17 @@ export function parseBibtex(text: string, scholarUrl: string): Publication[] {
     const year = parseYear(fields.get("year") ?? "");
     if (!title || year === null) continue;
     const doi = normalizeDoi(fields.get("doi")) ?? null;
-    const authors = (fields.get("author") ?? "")
+    const authors = (fields.get("author") ?? fields.get("editor") ?? "")
       .split(/\s+and\s+/i).map((author) => author.trim()).filter(isPresent);
+    const keywords = (fields.get("keywords") ?? "").split(/[,;]/).map((term) => term.trim()).filter(isPresent);
     publications.push({
       id: stablePublicationId(doi, title, year), title, authors, year,
-      venue: fields.get("journal") ?? fields.get("booktitle") ?? fields.get("publisher"),
+      venue: fields.get("journal") ?? fields.get("journaltitle") ?? fields.get("booktitle") ?? fields.get("publisher"),
       type: bibtexType(entry), subtype: null, doi, citation_count: 0,
-      citing_publications: [], cited_publications: [], keywords: [], funding: [],
+      bibtex_key: key, bibtex: `${entry.trim()}\n`, page_count: bibtexPageCount(fields),
+      citing_publications: [], cited_publications: [],
+      keywords: keywords.map((label) => ({ label, source: "manual", confidence: "high" })),
+      funding: [],
       sources: { google_scholar: scholarUrl, bibtex: "uploaded" }, files: {},
       statuses: { metadata: "ok", bibtex: "uploaded" }
     });
@@ -280,6 +288,10 @@ function mergeMissingSourceUrls(existing: Publication, incoming: Publication): v
   existing.sources.google_scholar_detail ??= incoming.sources.google_scholar_detail;
   existing.sources.pdf ??= incoming.sources.pdf;
   existing.sources.publisher ??= incoming.sources.publisher;
+  existing.bibtex_key ??= incoming.bibtex_key;
+  existing.bibtex ??= incoming.bibtex;
+  existing.page_count ??= incoming.page_count;
+  if (existing.total_citations === undefined) existing.total_citations = incoming.total_citations;
 }
 
 function parseYear(value: string): number | null {
@@ -298,6 +310,18 @@ function parseCitationCount(value: string): number {
 
 function cleanBibtex(value: string): string {
   return decodeBibtexText(value);
+}
+
+function bibtexPageCount(fields: Map<string, string>): number | undefined {
+  const explicit = fields.get("numpages");
+  if (explicit && /^[1-9]\d*$/.test(explicit)) {
+    const count = Number(explicit);
+    if (Number.isSafeInteger(count)) return count;
+  }
+  const range = /^(\d+)\s*[-–—]+\s*(\d+)$/.exec(fields.get("pages") ?? "");
+  if (!range) return undefined;
+  const count = Number(range[2]) - Number(range[1]) + 1;
+  return Number.isSafeInteger(count) && count > 0 ? count : undefined;
 }
 
 function bibtexType(entry: string): Publication["type"] {

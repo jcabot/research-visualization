@@ -1,1 +1,0 @@
-We present BESSER, an open-source low-code platform for model-driven software development. BESSER provides a comprehensive toolchain including a modeling language, code generators for multiple targets, and a web-based editor, enabling rapid application development from high-level models.

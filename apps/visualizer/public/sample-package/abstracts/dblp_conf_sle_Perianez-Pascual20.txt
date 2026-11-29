@@ -1,1 +1,0 @@
-This paper titled "Towards the optical character recognition of DSLs" by Jorge Perianez-Pascual, Roberto Rodríguez-Echeverría, Loli Burgueño et al. was published in 2020 at SLE.

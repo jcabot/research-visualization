@@ -1,1 +1,0 @@
-This paper titled "MoDisco: a generic and extensible framework for model driven reverse engineering" by Hugo Bruneliere, Jordi Cabot, Frédéric Jouault et al. was published in 2010 at ASE. Topics: model-driven engineering.

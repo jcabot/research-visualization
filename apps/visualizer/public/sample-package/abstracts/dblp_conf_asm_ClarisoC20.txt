@@ -1,1 +1,0 @@
-This paper titled "Diverse Scenario Exploration in Model Finders Using Graph Kernels and Clustering" by Robert Clarisó, Jordi Cabot was published in 2020 at ABZ.

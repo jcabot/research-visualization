@@ -1,13 +1,10 @@
-import cookieParser from "cookie-parser";
 import express from "express";
 import type { ErrorRequestHandler, Request, RequestHandler } from "express";
-import rateLimit from "express-rate-limit";
 import multer from "multer";
-import { isValidOrcid, publicationSchema } from "@research-vis/schema";
+import { createEmptyWorkspace, isValidOrcid, publicationSchema } from "@research-vis/schema";
 import type { Publication, ResearcherProfile } from "@research-vis/schema";
 import { z } from "zod";
 
-import { AuthService, CSRF_COOKIE, credentialsSchema } from "./auth";
 import {
   fetchScholarPublications,
   fetchScholarCitations,
@@ -17,15 +14,13 @@ import {
   parseBibtex,
   validateScholarProfileUrl
 } from "./imports";
-import { createEmptyWorkspace, FileStore, StoreConflictError } from "./storage";
+import { FileStore } from "./storage";
 import { mountPublicApp } from "./static";
 
 export type AppOptions = {
-  dataDir?: string;
-  jwtSecret?: string;
-  secureCookies?: boolean;
+  workspaceFile?: string;
+  readOnly?: boolean;
   fetcher?: typeof fetch;
-  authRateLimit?: number;
   publicDir?: string;
 };
 
@@ -61,110 +56,49 @@ const upload = multer({
 const bibtexUpload = multer({ storage: multer.memoryStorage(), limits: { files: 1, fileSize: 10 * 1024 * 1024 } });
 
 export async function createApp(options: AppOptions = {}): Promise<express.Express> {
-  const store = new FileStore(options.dataDir);
-  await store.initialize();
-  const jwtSecret = options.jwtSecret ?? process.env.JWT_SECRET;
-  if (!jwtSecret) {
-    throw new Error("JWT_SECRET is required");
-  }
-  const auth = new AuthService(store, jwtSecret, options.secureCookies);
+  const store = new FileStore(options.workspaceFile);
+  const importEnabled = !options.readOnly;
   const fetcher = options.fetcher ?? fetch;
   const app = express();
 
   app.disable("x-powered-by");
-  app.set("trust proxy", 1);
-  app.use(express.json({ limit: "1mb" }));
-  app.use(cookieParser());
-
   app.get("/api/health", (_request, response) => {
-    response.json({ ok: true });
+    response.json({ ok: true, importEnabled });
   });
 
-  const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: options.authRateLimit ?? 20,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-    message: { error: "Too many authentication attempts; try again later" }
+  app.use("/api", (request, response, next) => {
+    // Local editing must be accessed through the loopback host, including through Vite's proxy.
+    if (importEnabled && !isLoopbackHost(request.hostname)) {
+      response.status(403).json({ error: "The local workspace requires a loopback host" });
+      return;
+    }
+    const read = request.method === "GET" || request.method === "HEAD" || request.method === "OPTIONS";
+    if (!read && (!importEnabled || request.get("X-Research-Atlas") !== "1")) {
+      response.status(403).json({ error: importEnabled ? "Local edit header required" : "This deployment is read-only" });
+      return;
+    }
+    next();
   });
+  app.use(express.json({ limit: "1mb" }));
 
-  app.post("/api/auth/signup", authLimiter, async (request, response, next) => {
+  app.get("/api/dataset", async (request, response, next) => {
     try {
-      const credentials = credentialsSchema.parse(request.body);
-      const existing = await store.findUserByEmail(credentials.email);
-      if (existing) {
-        response.status(409).json({ error: "An account with this email already exists" });
-        return;
-      }
-      const passwordHash = await auth.hashPassword(credentials.password);
-      const user = await store.createUser(credentials.email, passwordHash);
-      const csrfToken = auth.setSession(response, user);
-      response.status(201).json({
-        user: publicUser(user),
-        csrfToken
-      });
+      const portable = request.query.download === "1";
+      const dataset = await store.getDataset(portable);
+      if (portable) response.attachment("publications.json");
+      response.json(dataset);
     } catch (error) {
       next(error);
     }
   });
 
-  app.post("/api/auth/login", authLimiter, async (request, response, next) => {
-    try {
-      const credentials = credentialsSchema.parse(request.body);
-      const user = await store.findUserByEmail(credentials.email);
-      const passwordMatches = user
-        ? await auth.verifyPassword(credentials.password, user.passwordHash)
-        : await auth.verifyPassword(
-          credentials.password,
-          "$2b$12$1JqM6vJkWq1Rb5PZVQPRye8FbQ3FBdRkY6HSGjkhEhvdYkv3Qlybq"
-        );
-      if (!user || !passwordMatches) {
-        response.status(401).json({ error: "Invalid email or password" });
-        return;
-      }
-      const csrfToken = auth.setSession(response, user);
-      response.json({
-        user: publicUser(user),
-        csrfToken
-      });
-    } catch (error) {
-      next(error);
+  app.get("/api/workspace", async (_request, response, next) => {
+    if (!importEnabled) {
+      response.status(403).json({ error: "This deployment is read-only" });
+      return;
     }
-  });
-
-  app.get("/api/auth/me", auth.requireAuth, async (request, response, next) => {
     try {
-      const user = await store.findUserByUid(requiredUid(request));
-      if (!user) {
-        response.status(401).json({ error: "Authentication required" });
-        return;
-      }
-      const existingCsrf = request.cookies?.[CSRF_COOKIE] as string | undefined;
-      const csrfToken = auth.ensureCsrfCookie(response, existingCsrf);
-      response.json({ user: publicUser(user), csrfToken });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.post(
-    "/api/auth/logout",
-    auth.requireAuth,
-    auth.requireCsrf,
-    (_request, response) => {
-      auth.clearSession(response);
-      response.status(204).end();
-    }
-  );
-
-  app.use("/api/workspace", auth.requireAuth);
-  app.use("/api/imports", auth.requireAuth);
-  app.use("/api/workspace", mutatingRequestOnly(auth.requireCsrf));
-  app.use("/api/imports", mutatingRequestOnly(auth.requireCsrf));
-
-  app.get("/api/workspace", async (request, response, next) => {
-    try {
-      response.json(await store.getWorkspace(requiredUid(request)));
+      response.json(await store.getWorkspace());
     } catch (error) {
       next(error);
     }
@@ -174,7 +108,7 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
     try {
       const update = profileUpdateSchema.parse(request.body);
       validateProfileUpdate(update);
-      const workspace = await store.updateWorkspace(requiredUid(request), (current) => ({
+      const workspace = await store.updateWorkspace((current) => ({
         ...current,
         profile: {
           ...current.profile,
@@ -195,14 +129,18 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
         return;
       }
       let publicationFound = false;
-      const workspace = await store.updateWorkspace(requiredUid(request), (current) => ({
+      const workspace = await store.updateWorkspace((current) => ({
         ...current,
         publications: current.publications.map((publication) => {
           if (publication.id !== request.params.id) {
             return publication;
           }
           publicationFound = true;
-          return publicationSchema.parse({ ...publication, ...update });
+          return publicationSchema.parse({
+            ...publication,
+            ...update,
+            total_citations: update.citation_count ?? publication.total_citations
+          });
         })
       }));
       if (!publicationFound) {
@@ -219,31 +157,30 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
     }
   });
 
-  app.delete("/api/workspace/publications", async (request, response, next) => {
+  app.delete("/api/workspace/publications", async (_request, response, next) => {
     try {
-      const uid = requiredUid(request);
-      const workspace = await store.updateWorkspace(uid, (current) => ({
-        ...createEmptyWorkspace(),
-        profile: current.profile
-      }));
-      await store.clearPdfs(uid);
+      const workspace = await store.updateWorkspace(async (current) => {
+        await Promise.all(current.publications
+          .filter((publication) => publication.statuses.pdf === "uploaded")
+          .map((publication) => store.deletePdf(publication.id)));
+        return { ...createEmptyWorkspace(), profile: current.profile };
+      });
       response.json(workspace);
     } catch (error) {
       next(error);
     }
   });
 
-  app.post("/api/imports/scholar", async (request, response, next) => {
-    const uid = requiredUid(request);
+  app.post("/api/imports/scholar", async (_request, response, next) => {
     try {
-      const workspace = await store.getWorkspace(uid);
+      const workspace = await store.getWorkspace();
       const savedUrl = workspace.profile.scholarUrl;
       if (!savedUrl) {
         response.status(400).json({ error: "Save a Google Scholar profile URL first" });
         return;
       }
 
-      await store.updateWorkspace(uid, (current) => ({
+      await store.updateWorkspace((current) => ({
         ...current,
         collectionStatus: "collecting",
         error: null
@@ -251,7 +188,7 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
       const incoming = await fetchScholarPublications(savedUrl, fetcher);
       const runAt = new Date().toISOString();
       let counts = { imported: 0, existing: 0, duplicates: 0 };
-      const updated = await store.updateWorkspace(uid, (current) => {
+      const updated = await store.updateWorkspace((current) => {
         const merged = mergePublications(current.publications, incoming);
         counts = { imported: merged.imported, existing: merged.existing, duplicates: merged.duplicates };
         return {
@@ -278,7 +215,7 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
       });
     } catch (error) {
       try {
-        await store.updateWorkspace(uid, (current) => ({
+        await store.updateWorkspace((current) => ({
           ...current,
           collectionStatus: "error",
           error: error instanceof Error ? error.message : "Import failed"
@@ -296,11 +233,10 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
         response.status(400).json({ error: "A BibTeX file is required in the bibtex form field" });
         return;
       }
-      const uid = requiredUid(request);
-      const workspace = await store.getWorkspace(uid);
+      const workspace = await store.getWorkspace();
       const incoming = parseBibtex(request.file.buffer.toString("utf8"), workspace.profile.scholarUrl || "https://scholar.google.com");
       let counts = { imported: 0, existing: 0, duplicates: 0 };
-      const updated = await store.updateWorkspace(uid, (current) => {
+      const updated = await store.updateWorkspace((current) => {
         const merged = mergePublications(current.publications, incoming);
         counts = { imported: merged.imported, existing: merged.existing, duplicates: merged.duplicates };
         return {
@@ -313,9 +249,8 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
   });
 
   app.post("/api/imports/citations", async (request, response, next) => {
-    const uid = requiredUid(request);
     try {
-      const workspace = await store.getWorkspace(uid);
+      const workspace = await store.getWorkspace();
       if (!workspace.publications.length) {
         response.status(400).json({ error: "Import publications before collecting citations" });
         return;
@@ -334,7 +269,7 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
         }] : [];
       }));
       const now = new Date().toISOString();
-      const updated = await store.updateWorkspace(uid, (current) => ({
+      const updated = await store.updateWorkspace((current) => ({
         ...current,
         publications: current.publications.map((publication) => {
           const result = collected.find((item) => item.id === publication.id);
@@ -356,7 +291,7 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
       }));
       response.json({ publications: updated.publications.length, citationEdges: edges.length, collectedAt: now });
     } catch (error) {
-      try { await store.updateWorkspace(uid, (current) => ({ ...current, collectionStatus: "error", error: error instanceof Error ? error.message : "Citation collection failed" })); } catch {}
+      try { await store.updateWorkspace((current) => ({ ...current, collectionStatus: "error", error: error instanceof Error ? error.message : "Citation collection failed" })); } catch {}
       next(error);
     }
   });
@@ -370,43 +305,33 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
           response.status(400).json({ error: "A PDF file is required in the pdf form field" });
           return;
         }
-        if (
-          request.file.mimetype !== "application/pdf"
-          || request.file.buffer.subarray(0, 5).toString("ascii") !== "%PDF-"
-        ) {
+        const { mimetype, buffer } = request.file;
+        if (mimetype !== "application/pdf" || buffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
           response.status(415).json({ error: "Uploaded file must be a valid PDF" });
           return;
         }
 
-        const uid = requiredUid(request);
         const publicationId = requiredParam(request, "id");
-        const current = await store.getWorkspace(uid);
-        if (!current.publications.some((publication) => publication.id === publicationId)) {
+        const workspace = await store.updateWorkspace(async (current) => {
+          if (!current.publications.some((publication) => publication.id === publicationId)) return current;
+          await store.writePdf(publicationId, buffer);
+          return {
+            ...current,
+            publications: current.publications.map((publication) => publication.id === publicationId
+              ? {
+                ...publication,
+                files: { ...publication.files, pdf: store.pdfReference(publicationId) },
+                statuses: { ...publication.statuses, pdf: "uploaded" }
+              }
+              : publication)
+          };
+        });
+        const publication = workspace.publications.find((item) => item.id === publicationId);
+        if (!publication) {
           response.status(404).json({ error: "Publication not found" });
           return;
         }
-        await store.writePdf(uid, publicationId, request.file.buffer);
-        const workspace = await store.updateWorkspace(uid, (latest) => ({
-          ...latest,
-          publications: latest.publications.map((publication) => publication.id === publicationId
-            ? {
-              ...publication,
-              files: {
-                ...publication.files,
-                pdf: `/api/workspace/publications/${publicationId}/pdf`
-              },
-              statuses: {
-                ...publication.statuses,
-                pdf: "uploaded"
-              }
-            }
-            : publication)
-        }));
-        response.status(201).json({
-          publication: workspace.publications.find(
-            (publication) => publication.id === publicationId
-          )
-        });
+        response.status(201).json({ publication });
       } catch (error) {
         next(error);
       }
@@ -415,21 +340,21 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
 
   app.get("/api/workspace/publications/:id/pdf", async (request, response, next) => {
     try {
-      const uid = requiredUid(request);
       const publicationId = requiredParam(request, "id");
-      const workspace = await store.getWorkspace(uid);
-      if (!workspace.publications.some((publication) => publication.id === publicationId)) {
+      const dataset = await store.getDataset(true);
+      const publication = dataset.publications.find((publication) => publication.id === publicationId);
+      if (!publication) {
         response.status(404).json({ error: "Publication not found" });
         return;
       }
-      const pdf = await store.readPdf(uid, publicationId);
+      const pdf = publication.files.pdf ? await store.readPdf(publication.files.pdf) : null;
       if (!pdf) {
         response.status(404).json({ error: "PDF not found" });
         return;
       }
       response
         .type("application/pdf")
-        .set("Content-Disposition", `inline; filename="${publicationId}.pdf"`)
+        .set("Content-Disposition", "inline")
         .send(pdf);
     } catch (error) {
       next(error);
@@ -455,19 +380,8 @@ function validateProfileUpdate(update: Partial<ResearcherProfile>): void {
   }
 }
 
-function publicUser(user: { uid: string; email: string; createdAt: string }) {
-  return {
-    uid: user.uid,
-    email: user.email,
-    createdAt: user.createdAt
-  };
-}
-
-function requiredUid(request: Request): string {
-  if (!request.user) {
-    throw new Error("Authenticated request is missing a user");
-  }
-  return request.user.uid;
+export function isLoopbackHost(host: string): boolean {
+  return ["127.0.0.1", "localhost", "::1", "[::1]"].includes(host);
 }
 
 function requiredParam(request: Request, name: string): string {
@@ -476,16 +390,6 @@ function requiredParam(request: Request, name: string): string {
     throw new Error(`Missing route parameter: ${name}`);
   }
   return value;
-}
-
-function mutatingRequestOnly(handler: RequestHandler): RequestHandler {
-  return (request, response, next) => {
-    if (request.method === "GET" || request.method === "HEAD" || request.method === "OPTIONS") {
-      next();
-      return;
-    }
-    handler(request, response, next);
-  };
 }
 
 const notFoundHandler: RequestHandler = (_request, response) => {
@@ -501,10 +405,6 @@ const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => 
         message: issue.message
       }))
     });
-    return;
-  }
-  if (error instanceof StoreConflictError) {
-    response.status(409).json({ error: error.message });
     return;
   }
   if (error instanceof ImportError) {

@@ -1,1 +1,0 @@
-This article titled "CLERK: A Companion Large Language Model Expert for modeling Regulatory Knowledge" by Jonathan Silva Mercado, Qin Ma 0002, Sybren de Kinderen et al. was published in 2026 at Data Knowl. Eng.. Topics: large language models, regulatory compliance.

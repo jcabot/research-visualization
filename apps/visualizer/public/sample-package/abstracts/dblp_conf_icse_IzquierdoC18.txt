@@ -1,1 +1,0 @@
-This paper titled "The role of foundations in open source projects" by Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2018 at ICSE-SEIS. Topics: open source.

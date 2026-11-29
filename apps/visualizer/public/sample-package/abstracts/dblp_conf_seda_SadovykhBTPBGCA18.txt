@@ -1,1 +1,0 @@
-This paper titled "A Tool-Supported Approach for Building the Architecture and Roadmap in MegaM@Rt2 Project" by Andrey Sadovykh, Alessandra Bagnato, Dragos Truscan et al. was published in 2018 at SEDA.

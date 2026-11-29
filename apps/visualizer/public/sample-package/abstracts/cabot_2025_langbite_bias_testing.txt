@@ -1,1 +1,0 @@
-We present LangBiTe, an open-source platform designed to automate the testing of biases in large language models. LangBiTe provides a systematic approach to defining, executing, and reporting bias tests across multiple dimensions including gender, ethnicity, and age, enabling continuous monitoring of LLM fairness.

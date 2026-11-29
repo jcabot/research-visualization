@@ -1,17 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { api, CSRF_COOKIE, CSRF_HEADER, readCookie } from "./client";
+import { api } from "./client";
 
 describe("admin API client", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    document.cookie = `${CSRF_COOKIE}=; max-age=0; path=/`;
   });
 
-  it("reads the CSRF cookie and sends it on mutating requests", async () => {
-    document.cookie = `${CSRF_COOKIE}=token-123; path=/`;
-    expect(readCookie(CSRF_COOKIE)).toBe("token-123");
-
+  it("adds the local edit header to mutating requests", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), {
       status: 200,
       headers: { "content-type": "application/json" }
@@ -22,10 +18,9 @@ describe("admin API client", () => {
 
     expect(fetchMock).toHaveBeenCalledOnce();
     const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(options.credentials).toBe("include");
     expect(options.headers).toMatchObject({
       "Content-Type": "application/json",
-      [CSRF_HEADER]: "token-123"
+      "X-Research-Atlas": "1"
     });
   });
 });

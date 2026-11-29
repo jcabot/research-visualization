@@ -1,1 +1,0 @@
-This paper titled "Querying multidimensional big data through a chatbot system" by Maria Helena Franciscatto, Marcos Didonet Del Fabro, Celio Trois et al. was published in 2022 at SAC. Topics: chatbot.

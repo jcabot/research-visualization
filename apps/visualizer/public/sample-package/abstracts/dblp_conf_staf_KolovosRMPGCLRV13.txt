@@ -1,1 +1,0 @@
-This paper titled "A research roadmap towards achieving scalability in model driven engineering" by Dimitrios S. Kolovos, Louis M. Rose, Nicholas Drivalos Matragkas et al. was published in 2013 at BigMDE@STAF. Topics: model-driven engineering.

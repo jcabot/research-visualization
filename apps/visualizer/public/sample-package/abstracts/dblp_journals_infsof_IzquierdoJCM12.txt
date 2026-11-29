@@ -1,1 +1,0 @@
-This article titled "API2MoL: Automating the building of bridges between APIs and Model-Driven Engineering" by Javier Luis Cánovas Izquierdo, Frédéric Jouault, Jordi Cabot et al. was published in 2012 at Inf. Softw. Technol.. Topics: model-driven engineering.

@@ -1,1 +1,0 @@
-This article titled "The Software Diversity Card: A Framework for Reporting Diversity in Software Projects" by Joan Giner-Miguelez, Sergio Morales 0001, Sergio Cobos et al. was published in 2025 at CoRR. Topics: software diversity.

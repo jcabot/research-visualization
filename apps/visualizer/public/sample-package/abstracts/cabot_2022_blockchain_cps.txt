@@ -1,1 +1,0 @@
-This chapter explores the application of blockchain technologies in the design and operation of cyber-physical systems. We discuss how blockchain can enhance trust, traceability, and security in CPS architectures, with practical examples from industrial IoT scenarios.

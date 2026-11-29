@@ -1,1 +1,0 @@
-This paper titled "Towards Modeling Human-Agentic Collaborative Workflows: A BPMN Extension" by Adem Ait, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2025 at SEAA.

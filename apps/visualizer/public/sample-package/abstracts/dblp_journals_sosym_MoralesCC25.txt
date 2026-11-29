@@ -1,1 +1,0 @@
-This article titled "Impromptu: a framework for model-driven prompt engineering" by Sergio Morales 0001, Robert Clarisó, Jordi Cabot was published in 2025 at Softw. Syst. Model.. Topics: model-driven engineering, prompt engineering.

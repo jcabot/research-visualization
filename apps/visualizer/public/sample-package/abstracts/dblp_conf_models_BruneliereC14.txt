@@ -1,1 +1,0 @@
-This paper titled "On Developing Open Source MDE Tools: Our Eclipse Stories and Lessons Learned" by Hugo Bruneliere, Jordi Cabot was published in 2014 at OSS4MDE@MoDELS. Topics: model-driven engineering, open source.

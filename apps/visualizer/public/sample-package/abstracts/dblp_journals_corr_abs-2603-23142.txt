@@ -1,1 +1,0 @@
-This article titled "Can Language Models Pass Software Testing Certification Exams? a case study" by Fitash Ul Haq, Jordi Cabot was published in 2026 at CoRR. Topics: testing.

@@ -1,1 +1,0 @@
-This article titled "Evaluating the Consistency between Navigation and Data Models for Web Applications" by Jordi Cabot, Cristina Gómez 0001 was published in 2010 at Int. J. Inf. Syst. Model. Des.. Topics: web.

@@ -1,1 +1,0 @@
-This paper titled "An OpenAPI-Based Testing Framework to Monitor Non-functional Properties of REST APIs" by Steven Bucaille, Javier Luis Cánovas Izquierdo, Hamza Ed-Douibi et al. was published in 2020 at ICWE. Topics: REST API, testing.

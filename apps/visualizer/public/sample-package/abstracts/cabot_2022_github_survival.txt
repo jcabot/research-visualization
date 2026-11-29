@@ -1,1 +1,0 @@
-We conduct an empirical study on the survival rate of GitHub projects. By analyzing thousands of repositories over multiple years, we identify factors that influence project longevity, including community size, contribution patterns, and documentation quality.

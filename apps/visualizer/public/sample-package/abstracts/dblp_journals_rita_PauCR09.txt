@@ -1,1 +1,0 @@
-This article titled "UMLtoSBVR: An SBVR-based tool to validate UML conceptual schemas" by Raquel Pau, Jordi Cabot, Ruth Raventós was published in 2009 at RITA. Topics: UML.

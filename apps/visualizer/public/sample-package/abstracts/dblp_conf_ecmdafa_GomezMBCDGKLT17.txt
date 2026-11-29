@@ -1,1 +1,0 @@
-This paper titled "On the Opportunities of Scalable Modeling Technologies: An Experience Report on Wind Turbines Control Applications Development" by Abel Gómez 0001, Xabier Mendialdua, Gábor Bergmann et al. was published in 2017 at ECMFA.

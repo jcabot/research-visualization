@@ -1,1 +1,0 @@
-This paper titled "An LSTM-Based Neural Network Architecture for Model Transformations" by Loli Burgueño, Jordi Cabot, Sébastien Gérard was published in 2019 at MoDELS. Topics: deep learning, model transformation.

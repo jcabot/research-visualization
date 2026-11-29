@@ -1,1 +1,0 @@
-This article titled "A feature-based survey of model view approaches" by Hugo Bruneliere, Erik Burger, Jordi Cabot et al. was published in 2019 at Softw. Syst. Model..

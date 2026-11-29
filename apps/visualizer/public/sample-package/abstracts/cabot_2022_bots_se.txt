@@ -1,1 +1,0 @@
-This paper surveys the present landscape and future directions of bots in software engineering. We categorize existing bots by their purpose, review their adoption in practice, and identify key challenges and research opportunities for the next generation of software engineering bots.

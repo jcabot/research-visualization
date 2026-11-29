@@ -1,1 +1,0 @@
-This paper titled "A Leaderboard to Benchmark Ethical Biases in LLMs" by Marcos Gomez-Vazquez, Sergio Morales 0001, German Castignani et al. was published in 2024 at AIMMES.

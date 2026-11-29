@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { citationEdgeSchema } from "./graph";
-import { fundingRecordSchema, publicationSchema } from "./publication";
+import { publicationSchema } from "./publication";
 
 export const researcherProfileSchema = z.object({
   name: z.string(),
@@ -10,26 +10,12 @@ export const researcherProfileSchema = z.object({
   homepage: z.string()
 }).strip();
 
-export const reviewIssueSchema = z.object({
-  id: z.string().min(1),
-  publicationId: z.string().min(1),
-  field: z.string(),
-  scholarValue: z.string().optional(),
-  suggestedValue: z.string().optional(),
-  resolution: z.string().optional()
-});
-
-export const stageIdSchema = z.enum(["profiles", "collect", "review", "analyze", "export"]);
-export const stageStatusSchema = z.enum(["pending", "ready", "active", "complete", "error"]);
 export const collectionStatusSchema = z.enum(["idle", "collecting", "done", "error"]);
 
 export const workspaceSchema = z.object({
   profile: researcherProfileSchema,
   publications: z.array(publicationSchema),
-  fundingRecords: z.array(fundingRecordSchema),
   citationEdges: z.array(citationEdgeSchema),
-  reviewIssues: z.array(reviewIssueSchema),
-  stages: z.record(stageIdSchema, stageStatusSchema),
   collectionLog: z.array(z.string()),
   collectionStatus: collectionStatusSchema,
   error: z.string().nullable(),
@@ -39,8 +25,16 @@ export const workspaceSchema = z.object({
 });
 
 export type ResearcherProfile = z.infer<typeof researcherProfileSchema>;
-export type ReviewIssue = z.infer<typeof reviewIssueSchema>;
-export type StageId = z.infer<typeof stageIdSchema>;
-export type StageStatus = z.infer<typeof stageStatusSchema>;
-export type CollectionStatus = z.infer<typeof collectionStatusSchema>;
 export type Workspace = z.infer<typeof workspaceSchema>;
+
+export function createEmptyWorkspace(): Workspace {
+  return {
+    profile: { name: "", scholarUrl: "", orcid: "", homepage: "" },
+    publications: [],
+    citationEdges: [],
+    collectionLog: [],
+    collectionStatus: "idle",
+    error: null,
+    lastImports: {}
+  };
+}

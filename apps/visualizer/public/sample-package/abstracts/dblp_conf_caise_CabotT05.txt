@@ -1,1 +1,0 @@
-This paper titled "Computing the Relevant Instances That May Violate an OCL Constraint" by Jordi Cabot, Ernest Teniente was published in 2005 at CAiSE. Topics: OCL, constraints.

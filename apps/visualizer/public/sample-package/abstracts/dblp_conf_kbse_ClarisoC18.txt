@@ -1,1 +1,0 @@
-This paper titled "Applying graph kernels to model-driven engineering problems" by Robert Clarisó, Jordi Cabot was published in 2018 at MASES@ASE. Topics: model-driven engineering.

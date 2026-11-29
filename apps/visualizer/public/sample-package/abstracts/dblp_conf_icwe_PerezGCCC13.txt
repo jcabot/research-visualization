@@ -1,1 +1,0 @@
-This paper titled "Towards an Access-Control Metamodel for Web Content Management Systems" by Salvador Martínez Perez, Joaquín García-Alfaro, Frédéric Cuppens et al. was published in 2013 at ICWE Workshops. Topics: metamodel, web.

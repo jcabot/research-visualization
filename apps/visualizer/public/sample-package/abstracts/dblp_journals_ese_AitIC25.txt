@@ -1,1 +1,0 @@
-This article titled "On the suitability of hugging face hub for empirical studies" by Adem Ait, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2025 at Empir. Softw. Eng.. Topics: Hugging Face, empirical study.

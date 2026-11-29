@@ -1,1 +1,0 @@
-This paper titled "Test Data Generation for Model Transformations Combining Partition and Constraint Analysis" by Carlos A. González, Jordi Cabot was published in 2014 at ICMT. Topics: model transformation, constraints.

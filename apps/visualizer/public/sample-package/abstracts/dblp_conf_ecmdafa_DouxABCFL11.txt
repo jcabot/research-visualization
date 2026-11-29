@@ -1,1 +1,0 @@
-This paper titled "An MDE-Based Approach for Solving Configuration Problems: An Application to the Eclipse Platform" by Guillaume Doux, Patrick Albert, Gabriel Barbier et al. was published in 2011 at ECMFA. Topics: model-driven engineering.

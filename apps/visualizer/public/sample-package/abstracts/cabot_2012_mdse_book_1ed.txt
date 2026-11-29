@@ -1,1 +1,0 @@
-The first edition of this book introduces the principles and practices of model-driven software engineering. It covers the fundamental concepts of modeling, metamodeling, and model transformations, with practical examples using industry-standard tools and languages.

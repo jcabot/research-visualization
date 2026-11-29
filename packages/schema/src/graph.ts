@@ -9,10 +9,4 @@ export const citationEdgeSchema = z.object({
   match_method: z.enum(["doi", "title", "fuzzy_title", "author_year", "manual"])
 });
 
-export const citationGraphSchema = z.object({
-  schema_version: z.string().min(1),
-  edges: z.array(citationEdgeSchema)
-});
-
 export type CitationEdge = z.infer<typeof citationEdgeSchema>;
-export type CitationGraph = z.infer<typeof citationGraphSchema>;

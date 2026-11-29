@@ -1,0 +1,100 @@
+<main>
+  <header>
+    <div>
+      <h1 id="map-title">Research publication map</h1>
+      <p id="map-subtitle"></p>
+    </div>
+    <div class="metrics">
+      <div><strong id="corpus-total"></strong><span>Publications</span></div>
+      <div><strong id="edge-total"></strong><span>Citation links</span></div>
+    </div>
+  </header>
+
+  <div class="dashboard">
+    <section class="card" aria-label="Publication citation graph">
+      <div class="toolbar">
+        <input type="search" id="search" aria-label="Search publications" placeholder="Search titles, authors or years">
+        <div id="filters" class="filters" role="group" aria-label="Filter by publication type"></div>
+        <div class="zoom" role="group" aria-label="Graph zoom">
+          <button class="control" id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+          <button class="control" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+          <button class="control" id="reset" title="Fit the graph">Fit</button>
+          <button class="control" id="reset-layout" title="Restore the original year layout" disabled>Reset layout</button>
+        </div>
+      </div>
+      <div class="options">
+        <fieldset class="citation-range">
+          <legend>Total citations</legend>
+          <div class="range-row">
+            <div class="range-track">
+              <input type="range" id="total-min" min="0" value="0" aria-label="Minimum total citations">
+              <input type="range" id="total-max" min="0" aria-label="Maximum total citations">
+            </div>
+            <output id="total-output" for="total-min total-max"></output>
+          </div>
+        </fieldset>
+        <fieldset class="citation-range">
+          <legend>Citing papers in this portfolio</legend>
+          <div class="range-row">
+            <div class="range-track">
+              <input type="range" id="portfolio-min" min="0" value="0" aria-label="Minimum citing papers in this portfolio">
+              <input type="range" id="portfolio-max" min="0" aria-label="Maximum citing papers in this portfolio">
+            </div>
+            <output id="portfolio-output" for="portfolio-min portfolio-max"></output>
+          </div>
+        </fieldset>
+        <button class="control" id="clear-citation-filters" type="button" disabled>Clear citation filters</button>
+        <fieldset>
+          <legend>Layout</legend>
+          <div class="layout-toggles">
+            <label><input type="checkbox" id="timeline-layout">Timeline</label>
+            <label><input type="checkbox" id="cluster-layout" aria-describedby="cluster-method">Citation clusters</label>
+          </div>
+        </fieldset>
+      </div>
+      <div class="clustering-options" id="clustering-options" hidden>
+        <label for="cluster-algorithm">Clustering method
+          <select id="cluster-algorithm">
+            <option value="louvain">Louvain</option>
+            <option value="kmeans">K-means</option>
+          </select>
+        </label>
+        <label for="cluster-count" id="cluster-count-control" hidden>Number of clusters
+          <input type="range" id="cluster-count" min="1" max="15" value="5" aria-label="Number of clusters">
+          <output id="cluster-count-output" for="cluster-count">5</output>
+        </label>
+      </div>
+      <div class="figure" id="figure">
+        <div class="graph-scroll">
+          <svg id="graph" viewBox="0 0 1020 566" role="group" aria-label="Publication citation graph" aria-describedby="graph-help keyboard-help">
+            <defs>
+              <marker id="arrow" markerWidth="5" markerHeight="5" refX="5" refY="2.5" orient="auto" viewBox="0 0 5 5"><path d="M0 0L5 2.5L0 5Z" fill="#8bb0bf"/></marker>
+              <marker id="arrow-active" markerWidth="6" markerHeight="6" refX="6" refY="3" orient="auto" viewBox="0 0 6 6"><path d="M0 0L6 3L0 6Z" fill="#c4eff0"/></marker>
+            </defs>
+            <rect id="plot" class="plot" x="9" y="15" width="1002" height="500" rx="5" aria-hidden="true"/>
+            <g id="clusters" aria-hidden="true"></g>
+            <g id="timeline" aria-hidden="true"></g>
+            <text id="custom-layout" x="22" y="539" class="axis-caption" hidden>Custom layout</text>
+            <g id="network">
+              <g id="edges" aria-hidden="true"></g>
+              <g id="nodes"></g>
+              <g id="hub-labels" aria-hidden="true"></g>
+            </g>
+          </svg>
+        </div>
+        <div class="empty-graph" id="empty-graph" hidden>No publications match these filters.</div>
+        <div id="paper-tooltip" class="tooltip" aria-hidden="true" hidden></div>
+      </div>
+      <div class="graph-footer">
+        <span id="graph-help"><strong>Cited paper → citing paper</strong> · Size reflects total citations. Select a node to trace its links, or drag to rearrange.</span>
+        <span id="visible-count" role="status"></span>
+        <span id="cluster-method" hidden>Citation clusters use links within this portfolio.</span>
+        <span class="sr-only" id="keyboard-help">Use the arrow keys to switch nodes, Enter to select, and Alt plus the arrow keys to move a node.</span>
+      </div>
+    </section>
+
+    <aside class="card sidebar" id="sidebar" aria-label="Publication details and search results"></aside>
+  </div>
+  <p class="page-note">Minor publications include workshops, demos, other publications, and conference papers of four pages or fewer.</p>
+  <p class="page-note" id="citation-source" hidden></p>
+</main>

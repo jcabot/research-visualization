@@ -1,1 +1,0 @@
-This article titled "Formal verification of static software models in MDE: A systematic review" by Carlos A. González, Jordi Cabot was published in 2014 at Inf. Softw. Technol.. Topics: model-driven engineering, software modeling, verification.

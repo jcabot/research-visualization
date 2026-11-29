@@ -1,1 +1,0 @@
-This paper titled "UMLtoCSP: a tool for the formal verification of UML/OCL models using constraint programming" by Jordi Cabot, Robert Clarisó, Daniel Riera was published in 2007 at ASE. Topics: UML, OCL, verification, constraints.

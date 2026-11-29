@@ -1,1 +1,0 @@
-This paper titled "Automating Inference of OCL Business Rules from User Scenarios" by Duc-Hanh Dang, Jordi Cabot was published in 2013 at APSEC (1). Topics: OCL.

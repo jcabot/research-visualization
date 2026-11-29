@@ -1,1 +1,0 @@
-This paper titled "Two Basic Correctness Properties for ATL Transformations: Executability and Coverage" by Elena Planas, Jordi Cabot, Cristina Gómez 0001 was published in 2011 at MtATL@TOOLS. Topics: model transformation.

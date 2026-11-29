@@ -1,1 +1,0 @@
-This paper titled "ImageBiTe: A Framework for Evaluating Representational Harms in Text-to-Image Models" by Sergio Morales 0001, Robert Clarisó, Jordi Cabot was published in 2025 at CAIN.

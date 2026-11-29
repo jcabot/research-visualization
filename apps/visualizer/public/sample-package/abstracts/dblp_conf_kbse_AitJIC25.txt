@@ -1,1 +1,0 @@
-This paper titled "Towards Automated Governance: A DSL for Human-Agent Collaboration in Software Projects" by Adem Ait, Gwendal Jouneaux, Javier Luis Cánovas Izquierdo et al. was published in 2025 at ASE. Topics: domain-specific language.

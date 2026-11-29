@@ -1,1 +1,0 @@
-This article titled "Risks and Opportunities of Open-Source Generative AI" by Francisco Eiras, Aleksandar Petrov, Bertie Vidgen et al. was published in 2024 at CoRR. Topics: open source, artificial intelligence.

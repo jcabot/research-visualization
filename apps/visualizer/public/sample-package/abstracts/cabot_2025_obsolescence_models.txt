@@ -1,1 +1,0 @@
-This paper addresses the problem of model obsolescence in model-driven engineering. We propose a framework for detecting, measuring, and managing the obsolescence of software models over time, considering factors such as technology evolution, domain changes, and loss of modeling expertise.

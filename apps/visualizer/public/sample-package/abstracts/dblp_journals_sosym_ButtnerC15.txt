@@ -1,1 +1,0 @@
-This article titled "Lightweight string reasoning in model finding" by Fabian Büttner, Jordi Cabot was published in 2015 at Softw. Syst. Model..

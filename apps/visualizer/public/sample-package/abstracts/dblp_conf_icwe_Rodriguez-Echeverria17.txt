@@ -1,1 +1,0 @@
-This paper titled "Towards a UML and IFML Mapping to GraphQL" by Roberto Rodríguez-Echeverría, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2017 at ICWE Workshops. Topics: UML.

@@ -1,1 +1,0 @@
-This paper titled "Analysis and modeling of the governance in general programming languages" by Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2019 at SLE.

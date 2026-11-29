@@ -1,1 +1,0 @@
-This paper titled "Verifying UML/OCL Operation Contracts" by Jordi Cabot, Robert Clarisó, Daniel Riera was published in 2009 at IFM. Topics: UML, OCL.

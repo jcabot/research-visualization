@@ -1,1 +1,0 @@
-This paper titled "Modelling Neural Network Models" by Nadia Daoudi, Iván Alfonso, Jordi Cabot was published in 2025 at RCIS (2). Topics: deep learning.

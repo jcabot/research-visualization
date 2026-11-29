@@ -1,1 +1,0 @@
-This paper titled "Extending a Low-Code Tool with Multi-cloud Deployment Capabilities" by Fitash Ul Haq, Iván Alfonso, Armen Sulejmani et al. was published in 2024 at ECSA (Tracks and Workshops). Topics: low-code.

@@ -1,1 +1,0 @@
-This paper titled "Towards Modeling Framework for DevOps: Requirements Derived from Industry Use Case" by Francis Bordeleau, Jordi Cabot, Juergen Dingel et al. was published in 2019 at DEVOPS.

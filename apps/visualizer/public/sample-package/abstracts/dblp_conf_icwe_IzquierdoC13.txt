@@ -1,1 +1,0 @@
-This paper titled "Discovering Implicit Schemas in JSON Data" by Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2013 at ICWE. Topics: JSON.

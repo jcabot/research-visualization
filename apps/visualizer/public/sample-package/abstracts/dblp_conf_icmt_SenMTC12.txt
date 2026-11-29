@@ -1,1 +1,0 @@
-This paper titled "Using Models of Partial Knowledge to Test Model Transformations" by Sagar Sen, Jean-Marie Mottu, Massimo Tisi et al. was published in 2012 at ICMT@TOOLS. Topics: model transformation.

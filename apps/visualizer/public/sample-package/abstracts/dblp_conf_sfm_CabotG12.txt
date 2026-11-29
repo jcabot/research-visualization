@@ -1,1 +1,0 @@
-This paper titled "Object Constraint Language (OCL): A Definitive Guide" by Jordi Cabot, Martin Gogolla was published in 2012 at SFM. Topics: OCL, constraints.

@@ -1,1 +1,0 @@
-This article titled "LuxIT: A Luxembourgish Instruction Tuning Dataset from Monolingual Seed Data" by Julian Valline, Cedric Lothritz, Jordi Cabot was published in 2025 at CoRR. Topics: Luxembourgish.

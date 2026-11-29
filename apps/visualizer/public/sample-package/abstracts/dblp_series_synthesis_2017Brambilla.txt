@@ -1,1 +1,0 @@
-This work titled "Model-Driven Software Engineering in Practice, Second Edition" by Marco Brambilla 0001, Jordi Cabot, Manuel Wimmer was published in 2017 at Model-Driven Software Engineering in Practice (2nd Ed.). Topics: model-driven engineering, software engineering.

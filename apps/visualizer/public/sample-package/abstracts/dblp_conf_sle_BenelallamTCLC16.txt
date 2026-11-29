@@ -1,1 +1,0 @@
-This paper titled "Efficient model partitioning for distributed model transformations" by Amine Benelallam, Massimo Tisi, Jesús Sánchez Cuadrado et al. was published in 2016 at SLE. Topics: model transformation.

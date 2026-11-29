@@ -1,1 +1,0 @@
-This article titled "Model-driven development of asynchronous message-driven architectures with AsyncAPI" by Abel Gómez 0001, Markel Iglesias-Urkia, Lorea Belategi et al. was published in 2022 at Softw. Syst. Model.. Topics: model-driven engineering.

@@ -1,1 +1,0 @@
-We investigate the role of foundations in open source projects. Through an empirical analysis of foundation-backed versus independent projects, we examine how organizational support affects project governance, sustainability, and community growth.

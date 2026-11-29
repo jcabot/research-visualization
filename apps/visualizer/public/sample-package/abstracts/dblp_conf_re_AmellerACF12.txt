@@ -1,1 +1,0 @@
-This paper titled "How do software architects consider non-functional requirements: An exploratory study" by David Ameller, Claudia P. Ayala, Jordi Cabot et al. was published in 2012 at RE.

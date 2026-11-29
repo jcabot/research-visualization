@@ -1,1 +1,0 @@
-This article titled "A Metascience Study of the Impact of Low-Code Techniques in Modeling Publications" by Mauro Dalle Lucca Tosi, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2024 at CoRR. Topics: low-code.

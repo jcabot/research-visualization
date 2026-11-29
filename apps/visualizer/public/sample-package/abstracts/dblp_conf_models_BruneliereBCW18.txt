@@ -1,1 +1,0 @@
-This paper titled "A Feature-based Survey of Model View Approaches" by Hugo Bruneliere, Erik Burger, Jordi Cabot et al. was published in 2018 at MoDELS.

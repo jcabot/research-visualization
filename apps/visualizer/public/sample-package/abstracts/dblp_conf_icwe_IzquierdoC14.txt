@@ -1,1 +1,0 @@
-This paper titled "Composing JSON-Based Web APIs" by Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2014 at ICWE. Topics: web, JSON.

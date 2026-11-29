@@ -1,1 +1,0 @@
-This article titled "Verification and validation of declarative model-to-model transformations through invariants" by Jordi Cabot, Robert Clarisó, Esther Guerra et al. was published in 2010 at J. Syst. Softw.. Topics: model transformation, verification.

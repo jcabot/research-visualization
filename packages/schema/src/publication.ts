@@ -62,6 +62,10 @@ export const publicationSchema = z.object({
   type: publicationTypeSchema,
   subtype: z.string().nullable().optional(),
   doi: z.string().nullable().optional(),
+  page_count: z.number().int().positive().optional(),
+  total_citations: z.number().int().nonnegative().nullable().optional(),
+  bibtex_key: z.string().min(1).optional(),
+  bibtex: z.string().min(1).optional(),
   citation_count: z.number().int().nonnegative().default(0),
   citing_publications: z.array(citationRecordSchema).default([]),
   cited_publications: z.array(citationRecordSchema).default([]),
@@ -89,19 +93,6 @@ export const publicationSchema = z.object({
   }).default({ metadata: "ok" })
 });
 
-export const researcherSchema = z.object({
-  name: z.string().min(1),
-  dblp_url: z.string().url().optional(),
-  google_scholar_url: z.string().url().optional(),
-  orcid: z.string().optional()
-});
-
-export const datasetSchema = z.object({
-  schema_version: z.string().min(1),
-  researcher: researcherSchema,
-  publications: z.array(publicationSchema)
-});
-
 export type PublicationType = z.infer<typeof publicationTypeSchema>;
 export type Confidence = z.infer<typeof confidenceSchema>;
 export type KeywordSource = z.infer<typeof keywordSourceSchema>;
@@ -109,4 +100,3 @@ export type Keyword = z.infer<typeof keywordSchema>;
 export type FundingRecord = z.infer<typeof fundingRecordSchema>;
 export type CitationRecord = z.infer<typeof citationRecordSchema>;
 export type Publication = z.infer<typeof publicationSchema>;
-export type ResearcherDataset = z.infer<typeof datasetSchema>;

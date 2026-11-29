@@ -1,10 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { createEmptyWorkspace } from "@research-vis/schema";
 import type { Publication, Workspace } from "@research-vis/schema";
 
 import { api, ApiError } from "../api/client";
-import { useAuth } from "../auth/AuthContext";
-import { createEmptyWorkspace } from "../store";
 
 type WorkspaceDataValue = {
   workspace: Workspace;
@@ -18,7 +17,6 @@ type WorkspaceDataValue = {
 const WorkspaceDataContext = createContext<WorkspaceDataValue | null>(null);
 
 export function WorkspaceDataProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
   const [workspace, setWorkspace] = useState<Workspace>(createEmptyWorkspace);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +45,7 @@ export function WorkspaceDataProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [reload, user?.uid]);
+  }, [reload]);
 
   const replacePublication = useCallback((publication: Publication) => {
     setWorkspace((current) => ({

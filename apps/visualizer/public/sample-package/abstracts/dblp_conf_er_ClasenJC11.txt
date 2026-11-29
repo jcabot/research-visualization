@@ -1,1 +1,0 @@
-This paper titled "VirtualEMF: A Model Virtualization Tool" by Cauê Clasen, Frédéric Jouault, Jordi Cabot was published in 2011 at ER Workshops.

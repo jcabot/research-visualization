@@ -1,1 +1,0 @@
-This paper titled "Modeling self-adaptative IoT architectures" by Iván Alfonso, Kelly Garcés, Harold Castro et al. was published in 2021 at MoDELS (Companion).

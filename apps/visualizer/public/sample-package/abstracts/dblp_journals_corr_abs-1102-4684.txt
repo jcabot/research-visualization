@@ -1,1 +1,0 @@
-This article titled "P ORTOLAN: a Model-Driven Cartography Framework" by Vincent Mahé, Salvador Martínez Perez, Guillaume Doux et al. was published in 2011 at CoRR. Topics: model-driven engineering.

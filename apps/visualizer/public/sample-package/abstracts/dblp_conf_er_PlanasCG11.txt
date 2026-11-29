@@ -1,1 +1,0 @@
-This paper titled "Lightweight Verification of Executable Models" by Elena Planas, Jordi Cabot, Cristina Gómez 0001 was published in 2011 at ER. Topics: verification.

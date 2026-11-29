@@ -1,1 +1,0 @@
-This paper titled "UMLtoGraphDB: Mapping Conceptual Schemas to Graph Databases" by Gwendal Daniel, Gerson Sunyé, Jordi Cabot was published in 2016 at ER.

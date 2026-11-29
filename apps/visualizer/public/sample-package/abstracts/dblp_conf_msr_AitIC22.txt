@@ -1,1 +1,0 @@
-This paper titled "An Empirical Study on the Survival Rate of GitHub Projects" by Adem Ait, Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2022 at MSR. Topics: GitHub, survival analysis, empirical study.

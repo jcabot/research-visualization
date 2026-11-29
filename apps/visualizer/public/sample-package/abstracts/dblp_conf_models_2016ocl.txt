@@ -1,1 +1,0 @@
-This work titled "Proceedings of the 16th International Workshop on OCL and Textual Modelling co-located with 19th International Conference on Model Driven Engineering Languages and Systems (MODELS 2016), Saint-Malo, France, October 2, 2016" by  was published in 2016 at OCL@MoDELS. Topics: model-driven engineering, OCL.

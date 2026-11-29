@@ -1,1 +1,0 @@
-This paper explores the concept of vibe modeling, where AI assists in creating software models from informal, high-level descriptions. We discuss the challenges and opportunities of this emerging paradigm, drawing parallels with vibe coding while highlighting the unique aspects of model generation.

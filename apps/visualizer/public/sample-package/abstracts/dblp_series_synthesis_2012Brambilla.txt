@@ -1,1 +1,0 @@
-This work titled "Model-Driven Software Engineering in Practice" by Marco Brambilla 0001, Jordi Cabot, Manuel Wimmer was published in 2012. Topics: model-driven engineering, software engineering.

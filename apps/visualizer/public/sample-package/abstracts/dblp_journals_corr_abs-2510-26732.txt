@@ -1,1 +1,0 @@
-This article titled "Cross-Platform Evaluation of Reasoning Capabilities in Foundation Models" by Joachim de Curtò, Irene de Zarzà, Pablo García et al. was published in 2025 at CoRR.

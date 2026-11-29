@@ -384,7 +384,9 @@ function PdfCell({
   const recovered = Boolean(publication.files.pdf || publication.statuses.pdf === "uploaded");
   if (recovered && publication.files.pdf) {
     return (
-      <a className="pdf-link" href={publication.files.pdf} target="_blank" rel="noreferrer">
+      <a className="pdf-link" href={publication.statuses.pdf === "uploaded"
+        ? `/api/workspace/publications/${encodeURIComponent(publication.id)}/pdf`
+        : publication.files.pdf} target="_blank" rel="noreferrer">
         <CheckCircle2 size={14} /> Uploaded
       </a>
     );

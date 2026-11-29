@@ -1,1 +1,0 @@
-This paper titled "NeoEMF: a Multi-database Model Persistence Framework for Very Large Models" by Gwendal Daniel, Gerson Sunyé, Amine Benelallam et al. was published in 2016 at D&P@MoDELS.

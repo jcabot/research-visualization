@@ -1,1 +1,0 @@
-This paper titled "Towards a Corpus of Use-Cases for Model-Driven Engineering Courses" by Dimitrios S. Kolovos, Jordi Cabot was published in 2016 at EduSymp/OSS4MDE@MoDELS. Topics: model-driven engineering.

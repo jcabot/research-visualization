@@ -1,1 +1,0 @@
-This article titled "A Hitchhiker's Guide to Model-Driven Engineering for Data-Centric Systems" by Benoît Combemale, Jörg Kienzle, Gunter Mussbacher et al. was published in 2021 at IEEE Softw.. Topics: model-driven engineering.

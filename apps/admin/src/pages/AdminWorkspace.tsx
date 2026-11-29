@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -26,6 +26,8 @@ type ImportResult = {
   total: number;
 };
 
+type WorkspaceOperation = "importing" | "deleting" | "collectingCitations";
+
 type SaveStatus = "idle" | "saving" | "saved";
 
 type FieldErrors = {
@@ -34,87 +36,44 @@ type FieldErrors = {
   homepage: string | null;
 };
 
-const emptyProfile: ResearcherProfile = {
-  name: "",
-  scholarUrl: "",
-  orcid: "",
-  homepage: ""
-};
-
-const emptyFieldErrors: FieldErrors = {
-  orcid: null,
-  scholarUrl: null,
-  homepage: null
-};
-
 export function AdminWorkspace() {
   const { workspace, loading, error: workspaceError, setWorkspace, reload, replacePublication } = useWorkspaceData();
-  const [profileDraft, setProfileDraft] = useState<ResearcherProfile>(emptyProfile);
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>(emptyFieldErrors);
+  const [draft, setDraft] = useState<ResearcherProfile | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
-  const [importing, setImporting] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [collectingCitations, setCollectingCitations] = useState(false);
+  const [operation, setOperation] = useState<WorkspaceOperation | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
-  const draftRef = useRef(profileDraft);
-  const saveTimerRef = useRef<number | null>(null);
-  const hydratedProfile = useRef(false);
-
-  useEffect(() => {
-    if (loading || hydratedProfile.current) {
-      return;
-    }
-    hydratedProfile.current = true;
-    setProfileDraft(workspace.profile);
-    draftRef.current = workspace.profile;
-    setFieldErrors(validateProfileFields(workspace.profile));
-  }, [loading, workspace.profile]);
-
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-      }
-    };
-  }, []);
+  const profile = workspace.profile;
+  const profileDraft = draft ?? profile;
+  const fieldErrors = validateProfileFields(profileDraft);
+  const scholarUrlChanged = profileDraft.scholarUrl !== profile.scholarUrl;
+  const profileChanged = scholarUrlChanged
+    || profileDraft.name !== profile.name
+    || profileDraft.orcid !== profile.orcid
+    || profileDraft.homepage !== profile.homepage;
+  const saving = saveStatus === "saving";
+  const busy = saving || operation !== null;
+  const canSave = profileChanged && canSaveProfile(fieldErrors) && !busy;
 
   function updateProfile(patch: Partial<ResearcherProfile>) {
-    const next = { ...profileDraft, ...patch };
-    draftRef.current = next;
-    setProfileDraft(next);
-    const nextErrors = validateProfileFields(next);
-    setFieldErrors(nextErrors);
-    scheduleSave(next, nextErrors);
+    setDraft({ ...profileDraft, ...patch });
+    setSaveStatus("idle");
+    setProfileError(null);
   }
 
-  function scheduleSave(draft: ResearcherProfile, errors: FieldErrors) {
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    if (!canSaveProfile(errors)) {
-      return;
-    }
-    saveTimerRef.current = window.setTimeout(() => {
-      saveTimerRef.current = null;
-      void persistProfile(draft);
-    }, 450);
-  }
+  async function saveProfile() {
+    if (!canSave) return;
 
-  async function persistProfile(draft: ResearcherProfile) {
-    if (!canSaveProfile(validateProfileFields(draft))) {
-      return;
-    }
     setSaveStatus("saving");
     setProfileError(null);
     try {
       const result = await api<{ profile: ResearcherProfile }>("/api/workspace/profile", {
         method: "PUT",
-        body: draft
+        body: profileDraft
       });
       setWorkspace((current) => ({ ...current, profile: result.profile }));
+      setDraft(null);
       setSaveStatus("saved");
     } catch (caught) {
       setSaveStatus("idle");
@@ -122,22 +81,11 @@ export function AdminWorkspace() {
     }
   }
 
-  async function flushSave() {
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    const draft = draftRef.current;
-    if (canSaveProfile(validateProfileFields(draft))) {
-      await persistProfile(draft);
-    }
-  }
-
   async function deleteImportedData() {
-    if (!window.confirm("Delete all imported publications and PDFs for this account? Profile URLs are kept.")) {
+    if (!window.confirm("Delete all imported publications and PDFs from this workspace? The profile is kept.")) {
       return;
     }
-    setDeleting(true);
+    setOperation("deleting");
     setError(null);
     try {
       const next = await api<Workspace>("/api/workspace/publications", { method: "DELETE" });
@@ -146,16 +94,15 @@ export function AdminWorkspace() {
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Could not delete imported data");
     } finally {
-      setDeleting(false);
+      setOperation(null);
     }
   }
 
   async function importBibtex(file: File) {
-    setImporting(true);
+    setOperation("importing");
     setError(null);
     setMessage(null);
     try {
-      await flushSave();
       const form = new FormData();
       form.append("bibtex", file);
       const result = await api<ImportResult>("/api/imports/bibtex", { method: "POST", body: form });
@@ -164,23 +111,22 @@ export function AdminWorkspace() {
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "BibTeX import failed");
     } finally {
-      setImporting(false);
+      setOperation(null);
     }
   }
 
   async function collectCitations() {
-    setCollectingCitations(true);
+    setOperation("collectingCitations");
     setError(null);
     setMessage(null);
     try {
-      await flushSave();
       const result = await api<{ publications: number; citationEdges: number }>("/api/imports/citations", { method: "POST" });
       await reload();
       setMessage(`Saved citation lists for ${result.publications} publications and found ${result.citationEdges} links within your corpus.`);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Citation collection failed");
     } finally {
-      setCollectingCitations(false);
+      setOperation(null);
     }
   }
 
@@ -196,7 +142,7 @@ export function AdminWorkspace() {
     <main className="admin-page">
       <header className="hero">
         <div>
-          <p className="eyebrow">Admin workspace</p>
+          <p className="eyebrow">Data import</p>
           <h1>Import and curate your publication corpus.</h1>
         </div>
       </header>
@@ -206,68 +152,78 @@ export function AdminWorkspace() {
           <div>
             <h2>Researcher profile</h2>
             <p>
-              Changes save automatically. The Google Scholar profile is used for citation collection.
+              Save your profile to apply changes to your workspace.
               Publications are imported exclusively from the full BibTeX export below.
             </p>
           </div>
           <div className="panel-status">
-            <SaveStatusLabel status={saveStatus} />
             <span className="status-pill">
               {workspace.publications.length} publication{workspace.publications.length === 1 ? "" : "s"}
             </span>
           </div>
         </div>
 
-        <div className="profile-grid">
-          <label>
-            <span>Researcher name</span>
-            <input
-              placeholder="Jane Doe"
-              value={profileDraft.name}
-              onChange={(event) => updateProfile({ name: event.target.value })}
-              onBlur={() => void flushSave()}
-            />
-          </label>
-          <label>
-            <span>ORCID</span>
-            <input
-              placeholder="0000-0002-1825-0097"
-              value={profileDraft.orcid}
-              aria-invalid={Boolean(fieldErrors.orcid)}
-              onChange={(event) => updateProfile({ orcid: event.target.value })}
-              onBlur={() => void flushSave()}
-            />
-            {fieldErrors.orcid && <span className="field-error">{fieldErrors.orcid}</span>}
-          </label>
-          <label>
-            <span>Homepage</span>
-            <input
-              placeholder="https://example.com"
-              value={profileDraft.homepage}
-              aria-invalid={Boolean(fieldErrors.homepage)}
-              onChange={(event) => updateProfile({ homepage: event.target.value })}
-              onBlur={() => void flushSave()}
-            />
-            {fieldErrors.homepage && <span className="field-error">{fieldErrors.homepage}</span>}
-          </label>
-        </div>
+        <form onSubmit={(event) => { event.preventDefault(); void saveProfile(); }}>
+          <div className="profile-grid">
+            <label>
+              <span>Researcher name</span>
+              <input
+                placeholder="Jane Doe"
+                value={profileDraft.name}
+                onChange={(event) => updateProfile({ name: event.target.value })}
+                disabled={saving}
+              />
+            </label>
+            <label>
+              <span>ORCID</span>
+              <input
+                placeholder="0000-0002-1825-0097"
+                value={profileDraft.orcid}
+                aria-invalid={Boolean(fieldErrors.orcid)}
+                onChange={(event) => updateProfile({ orcid: event.target.value })}
+                disabled={saving}
+              />
+              {fieldErrors.orcid && <span className="field-error">{fieldErrors.orcid}</span>}
+            </label>
+            <label>
+              <span>Homepage</span>
+              <input
+                placeholder="https://example.com"
+                value={profileDraft.homepage}
+                aria-invalid={Boolean(fieldErrors.homepage)}
+                onChange={(event) => updateProfile({ homepage: event.target.value })}
+                disabled={saving}
+              />
+              {fieldErrors.homepage && <span className="field-error">{fieldErrors.homepage}</span>}
+            </label>
+          </div>
 
+          <div className="profile-import-list">
+            <label>
+              <span>Google Scholar profile URL (optional)</span>
+              <input
+                placeholder="https://scholar.google.com/citations?user=..."
+                value={profileDraft.scholarUrl}
+                aria-invalid={Boolean(fieldErrors.scholarUrl)}
+                onChange={(event) => updateProfile({ scholarUrl: event.target.value })}
+                disabled={saving}
+              />
+              {fieldErrors.scholarUrl && <span className="field-error">{fieldErrors.scholarUrl}</span>}
+            </label>
+          </div>
+          <div className="profile-actions">
+            <button className="primary-action" type="submit" disabled={!canSave}>
+              Save profile
+            </button>
+            <span role="status"><SaveStatusLabel status={saveStatus} /></span>
+          </div>
+        </form>
+        {scholarUrlChanged && <p className="hint">Save the Google Scholar URL to enable import and citation collection.</p>}
         <div className="profile-import-list">
-          <label>
-            <span>Google Scholar profile URL (used only for citations)</span>
-            <input
-              placeholder="https://scholar.google.com/citations?user=..."
-              value={profileDraft.scholarUrl}
-              aria-invalid={Boolean(fieldErrors.scholarUrl)}
-              onChange={(event) => updateProfile({ scholarUrl: event.target.value })}
-              onBlur={() => void flushSave()}
-            />
-            {fieldErrors.scholarUrl && <span className="field-error">{fieldErrors.scholarUrl}</span>}
-          </label>
-          <BibtexImportRow importing={importing} disabled={importing} onImport={importBibtex} />
+          <BibtexImportRow importing={operation === "importing"} disabled={busy || scholarUrlChanged} onImport={importBibtex} />
         </div>
         {profileError && (
-          <p className="form-error">
+          <p className="form-error" role="alert">
             <AlertTriangle size={16} /> {profileError}
           </p>
         )}
@@ -285,18 +241,18 @@ export function AdminWorkspace() {
             className="danger-action"
             type="button"
             onClick={() => void deleteImportedData()}
-            disabled={deleting || workspace.publications.length === 0}
+            disabled={busy || workspace.publications.length === 0}
           >
-            {deleting ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />}
+            {operation === "deleting" ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />}
             Delete imported data
           </button>
           <button
             className="secondary-action"
             type="button"
             onClick={() => void collectCitations()}
-            disabled={collectingCitations || importing || workspace.publications.length === 0}
+            disabled={busy || scholarUrlChanged || workspace.publications.length === 0}
           >
-            {collectingCitations ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
+            {operation === "collectingCitations" ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
             Collect & save citations
           </button>
         </div>
@@ -305,6 +261,11 @@ export function AdminWorkspace() {
           <p className="form-error">
             <AlertTriangle size={16} /> {error ?? workspaceError}
           </p>
+        )}
+        {workspace.publications.length > 0 && (
+          <div className="profile-actions">
+            <a href="/api/dataset?download=1" download="publications.json">Download visualization data</a>
+          </div>
         )}
         <PublicationsTable publications={workspace.publications} onUpdated={replacePublication} />
       </section>
@@ -355,20 +316,17 @@ function SaveStatusLabel({ status }: { status: SaveStatus }) {
 
 function BibtexImportRow({ importing, disabled, onImport }: { importing: boolean; disabled: boolean; onImport: (file: File) => void }) {
   const [file, setFile] = useState<File | null>(null);
-  if (file || !importing) {
-    return (
-      <div className="bibtex-row">
-        <label>
-          <span>Full publication list (BibTeX)</span>
-          <input type="file" accept=".bib,application/x-bibtex,text/plain" disabled={disabled} onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
-        </label>
-        <button className="primary-action" type="button" disabled={disabled || !file} onClick={() => file && onImport(file)}>
-          {importing ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
-          Import publications from BibTeX
-        </button>
-        <span className="hint">New papers are added to your list. Duplicate entries in the file, and papers already stored, are skipped.</span>
-      </div>
-    );
-  }
-  return <label className="bibtex-row"><span>Google Scholar BibTeX export (.bib)</span><input type="file" accept=".bib,application/x-bibtex,text/plain" disabled={disabled} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onImport(file); }} />{importing && <span className="hint"><Loader2 size={14} className="spin" /> Importing BibTeX…</span>}</label>;
+  return (
+    <div className="bibtex-row">
+      <label>
+        <span>Full publication list (BibTeX)</span>
+        <input type="file" accept=".bib,application/x-bibtex,text/plain" disabled={disabled} onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+      </label>
+      <button className="primary-action" type="button" disabled={disabled || !file} onClick={() => file && onImport(file)}>
+        {importing ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
+        Import publications from BibTeX
+      </button>
+      <span className="hint">New papers are added to your list. Duplicate entries in the file, and papers already stored, are skipped.</span>
+    </div>
+  );
 }

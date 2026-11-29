@@ -1,1 +1,0 @@
-This paper titled "Robust Hashing for Models" by Salvador Martínez 0001, Sébastien Gérard, Jordi Cabot was published in 2018 at MoDELS.

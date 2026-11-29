@@ -1,1 +1,0 @@
-We report on the Xatkit experience, a comprehensive model-driven engineering approach for developing chatbots. Xatkit provides a platform-independent modeling language for specifying chatbot behavior, supported by code generators targeting multiple deployment platforms including web, Slack, and Telegram.

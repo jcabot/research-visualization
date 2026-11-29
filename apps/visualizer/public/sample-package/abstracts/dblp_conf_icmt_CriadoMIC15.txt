@@ -1,1 +1,0 @@
-This paper titled "Enabling the Reuse of Stored Model Transformations Through Annotations" by Javier Criado, Salvador Martínez Perez, Luis Iribarne et al. was published in 2015 at ICMT. Topics: model transformation.

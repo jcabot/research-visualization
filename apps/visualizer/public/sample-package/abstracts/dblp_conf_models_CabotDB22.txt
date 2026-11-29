@@ -1,1 +1,0 @@
-This paper titled "Combining OCL and natural language: a call for a community effort" by Jordi Cabot, David Delgado 0003, Lola Burgueño was published in 2022 at MoDELS (Companion). Topics: OCL, natural language processing, community.

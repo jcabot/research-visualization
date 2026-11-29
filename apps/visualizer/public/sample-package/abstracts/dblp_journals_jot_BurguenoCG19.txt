@@ -1,1 +1,0 @@
-This article titled "The Future of Model Transformation Languages: An Open Community Discussion" by Loli Burgueño, Jordi Cabot, Sébastien Gérard was published in 2019 at J. Object Technol.. Topics: model transformation, community.

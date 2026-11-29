@@ -1,1 +1,0 @@
-This paper titled "From Declarative to Imperative UML/OCL Operation Specifications" by Jordi Cabot was published in 2007 at ER. Topics: UML, OCL.

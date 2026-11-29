@@ -1,1 +1,0 @@
-This paper titled "The MegaM@Rt2 ECSEL Project: MegaModelling at Runtime - Scalable Model-Based Framework for Continuous Development and Runtime Validation of Complex Systems" by Wasif Afzal, Hugo Bruneliere, Davide Di Ruscio et al. was published in 2017 at DSD.

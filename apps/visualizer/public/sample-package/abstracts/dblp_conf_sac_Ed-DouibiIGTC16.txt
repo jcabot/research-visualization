@@ -1,1 +1,0 @@
-This paper titled "EMF-REST: generation of RESTful APIs from models" by Hamza Ed-Douibi, Javier Luis Cánovas Izquierdo, Abel Gómez 0001 et al. was published in 2016 at SAC. Topics: REST API.

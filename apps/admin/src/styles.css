@@ -84,20 +84,6 @@ input {
   color: var(--ink);
 }
 
-.product-account {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.product-account button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
 .workspace-state,
 .empty-visualization {
   min-height: calc(100vh - 72px);
@@ -117,15 +103,10 @@ input {
   font-size: clamp(2rem, 5vw, 4rem);
 }
 
-.embedded-visualizer {
-  padding-top: 22px;
-}
-
 @media (max-width: 760px) {
   .product-header { grid-template-columns: 1fr auto; gap: 8px; padding: 10px 14px; }
   .product-tabs { grid-column: 1 / -1; grid-row: 2; min-height: 44px; }
   .product-tabs a { flex: 1; justify-content: center; padding: 0 8px; }
-  .product-account span { display: none; }
 }
 
 .admin-shell {
@@ -410,42 +391,10 @@ code {
 }
 
 .workspace-loading,
-.auth-screen {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  gap: 12px;
-}
-
-.auth-card {
-  width: min(420px, calc(100vw - 32px));
-  padding: 28px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(255, 253, 246, 0.92);
-  box-shadow: 0 18px 40px rgba(23, 33, 27, 0.08);
-}
-
-.auth-mark {
-  margin: 0 auto 16px;
-}
-
-.auth-form {
-  display: grid;
-  gap: 12px;
-  margin: 18px 0 12px;
-}
-
-.auth-switch,
 .hint,
 .muted,
 .empty-table {
   color: var(--muted);
-}
-
-.auth-switch a {
-  color: var(--blue);
-  font-weight: 700;
 }
 
 .form-error,
@@ -564,6 +513,23 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.visualization-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  width: min(1400px, 100%);
+  margin: 0 auto;
+  padding: 16px 24px 0;
+}
+
+.visualization-source label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .publications-table {

@@ -1,1 +1,0 @@
-This editorial discusses what constitutes a good modeling research contribution in the field of software and systems modeling. We analyze common pitfalls, propose quality criteria for modeling papers, and provide guidelines for researchers and reviewers working in the modeling community.

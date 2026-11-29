@@ -1,1 +1,0 @@
-This paper titled "Gremlin-ATL: a scalable model transformation framework" by Gwendal Daniel, Frédéric Jouault, Gerson Sunyé et al. was published in 2017 at ASE. Topics: model transformation.

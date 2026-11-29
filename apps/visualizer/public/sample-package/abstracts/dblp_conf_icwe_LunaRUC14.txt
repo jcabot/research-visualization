@@ -1,1 +1,0 @@
-This paper titled "Improving the Scalability of Web Applications with Runtime Transformations" by Esteban Robles Luna, José Matías Rivero, Matias Urbieta et al. was published in 2014 at ICWE. Topics: web, model transformation.

@@ -1,1 +1,0 @@
-This paper titled "Alf-Verifier: An Eclipse Plugin for Verifying Alf/UML Executable Models" by Elena Planas, David Sánchez-Mendoza, Jordi Cabot et al. was published in 2012 at ER Workshops. Topics: UML.

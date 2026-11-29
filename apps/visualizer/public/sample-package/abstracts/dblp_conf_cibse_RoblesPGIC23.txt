@@ -1,1 +1,0 @@
-This paper titled "Exploratory Analysis of the Structural Evolution of public REST APIs" by Nicolas Robles, Nicolás Potes, Kelly Garcés et al. was published in 2023 at CIbSE. Topics: REST API.

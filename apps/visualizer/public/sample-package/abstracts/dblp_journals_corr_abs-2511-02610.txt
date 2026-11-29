@@ -1,1 +1,0 @@
-This article titled "Neural Network Interoperability Across Platforms" by Nadia Daoudi, Iván Alfonso, Jordi Cabot was published in 2025 at CoRR. Topics: deep learning.

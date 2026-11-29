@@ -1,1 +1,0 @@
-We argue that modeling should be recognized as an independent scientific discipline, distinct from software engineering. We discuss the unique challenges, methods, and theoretical foundations of modeling, and propose a research agenda for establishing modeling as a first-class scientific endeavor.

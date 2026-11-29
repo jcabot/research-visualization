@@ -1,1 +1,0 @@
-This article titled "EMF Profiles: A Lightweight Extension Approach for EMF Models" by Philip Langer, Konrad Wieland, Manuel Wimmer et al. was published in 2012 at J. Object Technol..

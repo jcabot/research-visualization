@@ -1,1 +1,0 @@
-This paper titled "Tool Support for Model Checking of Web Application Designs" by Marco Brambilla 0001, Jordi Cabot, Nathalie Moreno was published in 2007 at ICWE. Topics: web.

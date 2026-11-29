@@ -1,1 +1,0 @@
-This paper titled "On validation of ATL transformation rules by transformation models" by Fabian Büttner, Jordi Cabot, Martin Gogolla was published in 2011 at MoDeVVa@MoDELS. Topics: model transformation.

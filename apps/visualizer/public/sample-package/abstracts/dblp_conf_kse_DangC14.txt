@@ -1,1 +1,0 @@
-This paper titled "On Automating Inference of OCL Constraints from Counterexamples and Examples" by Duc-Hanh Dang, Jordi Cabot was published in 2014 at KSE. Topics: OCL, constraints.

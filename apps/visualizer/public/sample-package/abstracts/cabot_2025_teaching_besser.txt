@@ -1,1 +1,0 @@
-We report on our experience teaching low-code development using the BESSER platform in university courses. We describe the pedagogical approach, the tools and exercises used, and the feedback received from students, demonstrating BESSER's suitability for educational settings.

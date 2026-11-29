@@ -1,1 +1,0 @@
-This paper titled "Enabling the Definition and Enforcement of Governance Rules in Open Source Systems" by Javier Luis Cánovas Izquierdo, Jordi Cabot was published in 2015 at ICSE (2). Topics: open source.

@@ -1,1 +1,0 @@
-This paper titled "Towards Automating the Synthesis of Chatbots for Conversational Model Query" by Sara Pérez-Soler, Gwendal Daniel, Jordi Cabot et al. was published in 2020 at BPMDS/EMMSAD@CAiSE. Topics: chatbot.

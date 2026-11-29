@@ -1,1 +1,0 @@
-This paper titled "UMLto[No]SQL: Mapping Conceptual Schemas to Heterogeneous Datastores" by Gwendal Daniel, Abel Gómez 0001, Jordi Cabot was published in 2019 at RCIS.

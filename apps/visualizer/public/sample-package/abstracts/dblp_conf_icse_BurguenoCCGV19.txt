@@ -1,1 +1,0 @@
-This paper titled "Belief uncertainty in software models" by Loli Burgueño, Robert Clarisó, Jordi Cabot et al. was published in 2019 at MiSE@ICSE. Topics: software modeling.

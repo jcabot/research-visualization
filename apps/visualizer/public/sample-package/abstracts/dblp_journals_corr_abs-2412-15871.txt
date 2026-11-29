@@ -1,1 +1,0 @@
-This article titled "User Modeling in Model-Driven Engineering: A Systematic Literature Review" by Aaron David Conrardy, Alfredo Capozucca, Jordi Cabot was published in 2024 at CoRR. Topics: model-driven engineering.

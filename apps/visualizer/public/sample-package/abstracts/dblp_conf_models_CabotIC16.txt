@@ -1,1 +1,0 @@
-This paper titled "Community-based Software Development for MDE Tools" by Jordi Cabot, Javier Luis Cánovas Izquierdo, Valerio Cosentino was published in 2016 at EduSymp/OSS4MDE@MoDELS. Topics: model-driven engineering, community.

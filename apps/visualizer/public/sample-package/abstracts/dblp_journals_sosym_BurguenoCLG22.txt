@@ -1,1 +1,0 @@
-This article titled "A generic LSTM neural network architecture to infer heterogeneous model transformations" by Loli Burgueño, Jordi Cabot, Shuai Li et al. was published in 2022 at Softw. Syst. Model.. Topics: deep learning, model transformation.

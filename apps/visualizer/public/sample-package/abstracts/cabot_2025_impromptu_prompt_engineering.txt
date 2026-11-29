@@ -1,1 +1,0 @@
-We introduce Impromptu, a model-driven framework for prompt engineering that applies software modeling principles to the design and management of prompts for large language models. Impromptu provides a domain-specific language for specifying prompt templates, their parameters, and composition rules.

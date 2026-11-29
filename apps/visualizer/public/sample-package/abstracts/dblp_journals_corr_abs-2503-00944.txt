@@ -1,1 +1,0 @@
-This article titled "B-OCL: An Object Constraint Language Interpreter in Python" by Fitash Ul Haq, Jordi Cabot was published in 2025 at CoRR. Topics: OCL, constraints.

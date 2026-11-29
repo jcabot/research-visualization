@@ -1,1 +1,0 @@
-This article titled "Ask Safely: Privacy-Aware LLM Query Generation for Knowledge Graphs" by Mauro Dalle Lucca Tosi, Jordi Cabot was published in 2025 at CoRR. Topics: large language models.

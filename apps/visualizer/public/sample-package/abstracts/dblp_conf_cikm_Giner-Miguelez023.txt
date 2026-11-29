@@ -1,1 +1,0 @@
-This paper titled "DataDoc Analyzer: A Tool for Analyzing the Documentation of Scientific Datasets" by Joan Giner-Miguelez, Abel Gómez 0001, Jordi Cabot was published in 2023 at CIKM.

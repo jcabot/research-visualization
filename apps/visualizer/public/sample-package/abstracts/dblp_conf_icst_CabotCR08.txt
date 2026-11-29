@@ -1,1 +1,0 @@
-This paper titled "Verification of UML/OCL Class Diagrams using Constraint Programming" by Jordi Cabot, Robert Clarisó, Daniel Riera was published in 2008 at ICST Workshops. Topics: UML, OCL, verification, constraints.

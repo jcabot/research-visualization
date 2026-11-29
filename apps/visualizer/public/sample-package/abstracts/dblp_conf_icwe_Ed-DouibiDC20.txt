@@ -1,1 +1,0 @@
-This paper titled "OpenAPI Bot: A Chatbot to Help You Understand REST APIs" by Hamza Ed-Douibi, Gwendal Daniel, Jordi Cabot was published in 2020 at ICWE. Topics: chatbot, bots, REST API.

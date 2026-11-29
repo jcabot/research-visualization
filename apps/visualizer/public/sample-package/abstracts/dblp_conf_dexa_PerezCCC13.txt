@@ -1,1 +1,0 @@
-This paper titled "Reverse Engineering of Database Security Policies" by Salvador Martínez Perez, Valerio Cosentino, Jordi Cabot et al. was published in 2013 at DEXA (2).

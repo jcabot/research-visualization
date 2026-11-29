@@ -1,1 +1,0 @@
-This article titled "A domain-specific language for the specification of UCON policies" by Antonia M. Reina Quintero, Salvador Martínez Perez, Ángel Jesús Varela-Vaca et al. was published in 2022 at J. Inf. Secur. Appl.. Topics: domain-specific language.
