@@ -525,11 +525,91 @@ code {
   padding: 16px 24px 0;
 }
 
-.visualization-source label {
+.source-picker {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.source-name {
+  overflow-wrap: anywhere;
+}
+
+.folder-dialog {
+  width: min(480px, calc(100% - 32px));
+  margin: auto;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.folder-dialog::backdrop {
+  background: rgb(23 33 27 / 45%);
+}
+
+.folder-dialog h2 {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+.folder-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.map-analysis-result {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: 16px;
+}
+
+.bibtex-publications {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 400px;
+  overflow: auto;
+}
+
+.bibtex-publications li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.import-steps {
+  display: grid;
+  gap: 18px;
+  padding-left: 2rem;
+}
+
+.import-step::marker {
+  color: var(--teal);
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.import-step .panel-heading {
+  align-items: flex-start;
+}
+
+.import-step .status-pill {
+  white-space: normal;
+  text-align: right;
+}
+
+.import-step input[type="file"] {
+  display: block;
 }
 
 .publications-table {

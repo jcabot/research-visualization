@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert a Publication Map folder or GitHub repository to Research Atlas JSON."""
+"""Convert a local Publication Map folder to Research Atlas JSON."""
 
 import argparse
 from collections import defaultdict
@@ -11,11 +11,10 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import shutil
-import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unicodedata
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote
 
 import bibtexparser
 from bibtexparser.bibdatabase import BibDatabase
@@ -24,7 +23,6 @@ from bibtexparser.customization import latex_to_unicode
 from openpyxl import load_workbook
 from pypdf import PdfReader
 
-GITHUB_REPOSITORY = re.compile(r"/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?")
 DOI = re.compile(r"\b10\.\d{4,9}/[-._;()/:a-z0-9]+", re.IGNORECASE)
 REFERENCE_HEADING = re.compile(
     r"^[ \t]*(?:\d+(?:\.\d+)*\.?[ \t]+)?(?:references|bibliography|works cited)[ \t]*:?[ \t]*$",
@@ -45,7 +43,7 @@ class InputError(ValueError):
 @dataclass
 class Record:
     data: dict
-    pdf: Path
+    pdf: Path | None
     doi: str
 
 
@@ -61,44 +59,16 @@ def relative_path(root, value, label):
 
 
 @contextmanager
-def dataset_path(source, ref, subdir):
-    if "://" not in source:
-        if ref:
-            raise InputError("--ref applies to a GitHub URL")
-        root = Path(source).expanduser().resolve()
-        folder = relative_path(root, subdir, "--subdir")
-        if not folder.is_dir():
-            raise InputError(f"Dataset folder does not exist: {folder}")
-        yield folder
-        return
-
-    url = urlsplit(source)
-    match = GITHUB_REPOSITORY.fullmatch(url.path)
-    if url.scheme != "https" or url.netloc.lower() != "github.com" or not match or url.query or url.fragment:
-        raise InputError("Use a repository URL such as https://github.com/OWNER/REPO and pass the branch and folder separately")
-    owner, repo = match.groups()
-    if owner in {".", ".."} or repo in {".", ".."}:
-        raise InputError("Invalid GitHub repository URL")
-    with TemporaryDirectory(prefix="publication-map-git-") as temporary:
-        checkout = Path(temporary) / "checkout"
-        command = ["git", "clone", "--depth", "1", "--single-branch"]
-        if ref:
-            command.extend(["--branch", ref])
-        command.extend(["--", f"https://github.com/{owner}/{repo}.git", str(checkout)])
-        try:
-            subprocess.run(command, check=True)
-        except FileNotFoundError as error:
-            raise InputError("Install Git to use a GitHub repository URL") from error
-        except subprocess.CalledProcessError as error:
-            raise InputError(f"Could not clone {owner}/{repo}. Check the URL, ref and repository access") from error
-        folder = relative_path(checkout, subdir, "--subdir")
-        if not folder.is_dir():
-            raise InputError(f"Dataset folder {subdir!r} is missing from {owner}/{repo}")
-        yield folder
+def dataset_path(source, subdir):
+    root = Path(source).expanduser().resolve()
+    folder = relative_path(root, subdir, "--subdir")
+    if not folder.is_dir():
+        raise InputError(f"Dataset folder does not exist: {folder}")
+    yield folder
 
 
 def read_settings(root):
-    config = root / "publication-map.json"
+    config = relative_path(root, "publication-map.json", "Display settings")
     if not config.exists():
         return {}
     try:
@@ -182,10 +152,14 @@ def normalize_doi(value):
     return result.casefold()
 
 
-def read_records(root, sheet, entries):
+def read_records(root, sheet, entries, source_bib=False, discover_pdfs=True):
     records = {}
-    for row, values in worksheet_rows(sheet, PUBLICATION_COLUMNS):
-        label = f"{sheet.title} row {row}"
+    worksheet = list(worksheet_rows(sheet, PUBLICATION_COLUMNS)) if sheet is not None else []
+    if source_bib:
+        metadata = {str(values.get("bibtex_key") or "").strip(): values for _, values in worksheet}
+        worksheet = [(0, {**metadata.get(key, {}), "bibtex_key": key}) for key in entries]
+    for row, values in worksheet:
+        label = f"{sheet.title} row {row}" if row else "BibTeX entry"
         key = str(values.get("bibtex_key") or "").strip()
         if key not in entries:
             raise InputError(f"{label}: BibTeX key {key!r} is missing from publications.bib")
@@ -194,22 +168,43 @@ def read_records(root, sheet, entries):
         entry = entries[key]
         title, authors = display(entry.get("title")), display(entry.get("author") or entry.get("editor"))
         year = re.fullmatch(r"[0-9]{4}", display(entry.get("year")))
+        if source_bib:
+            title = display(values.get("title")) or title
+            authors = display(values.get("authors")) or authors
+            year = re.fullmatch(r"[0-9]{4}", display(values.get("year"))) or year
         if not title or not authors or not year:
             raise InputError(f"{label}: {key!r} needs a BibTeX title, author or editor, and four-digit year")
+        identifier = "map_" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:24]
         pdf_name = str(values.get("pdf_path") or "").strip()
-        pdf = relative_path(root, pdf_name, f"{label} pdf_path")
-        if pdf.suffix.lower() != ".pdf" or not pdf.is_file():
+        pdf = relative_path(root, pdf_name, f"{label} pdf_path") if pdf_name else None
+        if pdf is not None and not pdf.is_file() and unquote(pdf_name) != pdf_name:
+            pdf = relative_path(root, unquote(pdf_name), f"{label} pdf_path")
+        if source_bib and discover_pdfs and (pdf is None or not pdf.is_file()):
+            alternatives = [f"pdfs/{identifier}.pdf"]
+            if re.fullmatch(r"[A-Za-z0-9_.-]+", key) and key not in {".", ".."}:
+                alternatives.extend([f"pdfs/{key}.pdf", f"{key}.pdf"])
+            pdf = next((candidate for name in alternatives
+                        if (candidate := relative_path(root, name, "PDF path")).is_file()), None)
+        if pdf is not None and source_bib and not pdf.is_file():
+            pdf = None
+        if pdf is not None:
+            if pdf.suffix.lower() != ".pdf" or not pdf.is_file():
+                raise InputError(f"{label}: PDF {pdf_name!r} does not exist")
+            with pdf.open("rb") as stream:
+                if b"%PDF-" not in stream.read(1024):
+                    raise InputError(f"{label}: {pdf.name!r} does not contain a PDF header")
+        elif not source_bib:
             raise InputError(f"{label}: PDF {pdf_name!r} does not exist")
-        with pdf.open("rb") as stream:
-            if b"%PDF-" not in stream.read(1024):
-                raise InputError(f"{label}: {pdf_name!r} does not contain a PDF header")
         pages = integer(values.get("page_count"), f"{label} page_count", 1)
-        if pages is None:
+        if pages is None and pdf is not None:
             try:
                 pages = len(PdfReader(pdf).pages)
             except Exception as error:
-                raise InputError(f"{label}: could not count pages in {pdf_name!r}: {error}") from error
+                raise InputError(f"{label}: could not count pages in {pdf.name!r}: {error}") from error
         raw_kind = str(values.get("publication_type") or "").strip().lower()
+        if source_bib and not raw_kind:
+            raw_kind = {"article": "journal", "book": "book", "inbook": "book",
+                        "conference": "conference", "inproceedings": "conference"}.get(entry["ENTRYTYPE"], "other")
         if raw_kind not in PUBLICATION_TYPES:
             raise InputError(f"{label}: publication_type must be one of {', '.join(sorted(PUBLICATION_TYPES))}")
         venue = next((entry[field] for field in
@@ -218,36 +213,38 @@ def read_records(root, sheet, entries):
         citations = integer(values.get("total_citations"), f"{label} total_citations", 0)
         raw_keywords = display(values.get("keywords") or entry.get("keywords"))
         keywords = [term.strip() for term in re.split(r"[,;]", raw_keywords) if term.strip()]
-        doi = normalize_doi(entry.get("doi"))
-        identifier = "map_" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:24]
+        doi = normalize_doi(values.get("doi") if source_bib and values.get("doi") else entry.get("doi"))
         records[key] = Record({
             "id": identifier,
             "bibtex_key": key,
             "title": title,
             "authors": re.split(r" +and +", authors, flags=re.IGNORECASE),
             "year": int(year.group()),
-            "venue": display(venue),
-            "page_count": pages,
+            "venue": display(values.get("venue")) if source_bib and values.get("venue") else display(venue),
+            **({"abstract": str(values["abstract"])} if values.get("abstract") else {}),
+            **({"page_count": pages} if pages is not None else {}),
             "type": raw_kind if raw_kind in {"book", "journal", "conference"} else "other peer-reviewed",
-            "subtype": raw_kind if raw_kind in {"workshop", "demo", "other"} else None,
+            "subtype": values.get("subtype") or (raw_kind if raw_kind in {"workshop", "demo", "other"} else None),
             "total_citations": citations,
             "citation_count": citations if citations is not None else 0,
             "doi": doi or None,
             "bibtex": bibtex_download(entry),
             "keywords": [{"label": term, "source": "manual", "confidence": "high"} for term in keywords],
-            "statuses": {"metadata": "ok", "pdf": "found", "bibtex": "found"},
+            "statuses": {"metadata": "ok", "pdf": "found" if pdf else "missing", "bibtex": "found"},
         }, pdf, doi)
     if not records:
         raise InputError("Publications sheet must contain at least one publication")
     return records
 
 
-def workbook_links(sheet, records):
+def workbook_links(sheet, records, source_bib=False):
     links = {}
     for row, values in worksheet_rows(sheet, {"citing_key", "cited_key"}):
         citing = str(values.get("citing_key") or "").strip()
         cited = str(values.get("cited_key") or "").strip()
         if citing not in records or cited not in records:
+            if source_bib:
+                continue
             raise InputError(f"{sheet.title} row {row}: both keys must appear in the Publications sheet")
         if citing == cited:
             raise InputError(f"{sheet.title} row {row}: a publication cannot cite the same record")
@@ -271,7 +268,29 @@ def reference_sections(text):
     return "\n".join(result)
 
 
-def inferred_links(records):
+def workbook_profile(workbook):
+    if workbook is None or "Profile" not in workbook.sheetnames:
+        return {}
+    return {str(row.get("field")): str(row.get("value") or "") for _, row in
+            worksheet_rows(workbook["Profile"], {"field", "value"})}
+
+
+def read_pdf_cache(workbook):
+    if workbook is None or "PDF analysis" not in workbook.sheetnames or workbook_profile(workbook).get("pdf_analysis_format") != "1":
+        return {}
+    entries = {}
+    for _, row in worksheet_rows(workbook["PDF analysis"], {"bibtex_key", "sha256", "text"}):
+        key, digest = row.get("bibtex_key"), row.get("sha256")
+        if not isinstance(key, str) or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            continue
+        if key not in entries:
+            entries[key] = (digest, [])
+        if entries[key][0] == digest:
+            entries[key][1].append(str(row.get("text") or ""))
+    return {key: (digest, "".join(parts)) for key, (digest, parts) in entries.items()}
+
+
+def inferred_links(records, cache=None):
     doi_lookup, title_lookup = defaultdict(list), defaultdict(list)
     for key, record in records.items():
         if record.doi:
@@ -281,18 +300,29 @@ def inferred_links(records):
             title_lookup[title].append(key)
 
     links, issues = {}, []
+    analysis = {"sources": [], "reused": 0, "extracted": 0}
+    cache = cache or {}
     for citing, record in records.items():
+        if record.pdf is None:
+            issues.append({"bibtex_key": citing, "issue": "No local PDF"})
+            continue
         try:
-            text = "\n".join(page.extract_text() or "" for page in PdfReader(record.pdf).pages)
+            with record.pdf.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            previous = cache.get(citing)
+            if previous and previous[0] == digest:
+                references = previous[1]
+                analysis["reused"] += 1
+            else:
+                text = "\n".join(page.extract_text() or "" for page in PdfReader(record.pdf).pages)
+                references = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", reference_sections(text))
+                analysis["extracted"] += 1
         except Exception as error:
             issues.append({"bibtex_key": citing, "issue": f"Could not extract PDF text: {error}"})
             continue
-        if not text.strip():
-            issues.append({"bibtex_key": citing, "issue": "No extractable PDF text"})
-            continue
-        references = reference_sections(text)
+        analysis["sources"].append({"bibtexKey": citing, "sha256": digest, "referenceText": references})
         if not references.strip():
-            issues.append({"bibtex_key": citing, "issue": "No recognized reference section"})
+            issues.append({"bibtex_key": citing, "issue": "No extractable references"})
             continue
 
         reference_dois = {normalize_doi(match.group()) for match in DOI.finditer(references)}
@@ -310,10 +340,10 @@ def inferred_links(records):
                     issues.append({"bibtex_key": citing, "issue": f"Ambiguous {evidence} match", "candidate_keys": candidates})
                 elif candidates and candidates[0] != citing:
                     links.setdefault((citing, candidates[0]), evidence)
-    return links, issues
+    return links, issues, analysis
 
 
-def write_dataset(root, output, records, settings, links, source, issues):
+def write_dataset(root, output, records, settings, links, source, issues, analysis=None):
     if output.is_file():
         raise InputError(f"Output must be a directory: {output}")
     output.mkdir(parents=True, exist_ok=True)
@@ -323,6 +353,8 @@ def write_dataset(root, output, records, settings, links, source, issues):
         if output != root:
             (staging / "pdfs").mkdir()
         for key, record in records.items():
+            if record.pdf is None:
+                continue
             if output == root:
                 relative = record.pdf.relative_to(root)
             else:
@@ -348,6 +380,8 @@ def write_dataset(root, output, records, settings, links, source, issues):
             "publications": [record.data for record in records.values()],
             "citationEdges": edges,
             "mapSettings": settings,
+            "bibtexDigest": hashlib.sha256((root / "publications.bib").read_bytes()).hexdigest(),
+            **({"pdfAnalysis": analysis} if analysis is not None else {}),
         }
         (staging / "publications.json").write_text(json.dumps(dataset, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         (staging / "citation-report.json").write_text(json.dumps({
@@ -367,26 +401,35 @@ def write_dataset(root, output, records, settings, links, source, issues):
             (staging / filename).replace(output / filename)
 
 
-def build(root, output):
+def build(root, output, infer_citations=False, source_bib=False, incremental=False, metadata_only=False):
     settings = read_settings(root)
-    entries = read_bibtex(root / "publications.bib")
+    entries = read_bibtex(relative_path(root, "publications.bib", "BibTeX file"))
+    workbook_path = relative_path(root, "publications.xlsx", "Workbook")
+    workbook = None
+    if workbook_path.is_file() or not source_bib:
+        try:
+            workbook = load_workbook(workbook_path, read_only=True, data_only=True)
+        except Exception as error:
+            raise InputError(f"Could not read publications.xlsx: {error}") from error
     try:
-        workbook = load_workbook(root / "publications.xlsx", read_only=True, data_only=True)
-    except Exception as error:
-        raise InputError(f"Could not read publications.xlsx: {error}") from error
-    try:
-        if "Publications" not in workbook.sheetnames:
+        sheet = workbook["Publications"] if workbook and "Publications" in workbook.sheetnames else None
+        if sheet is None and not source_bib:
             raise InputError("publications.xlsx needs a sheet named Publications")
-        records = read_records(root, workbook["Publications"], entries)
-        if "Citation links" in workbook.sheetnames:
-            links = workbook_links(workbook["Citation links"], records)
+        records = read_records(root, sheet, entries, source_bib,
+                               workbook_profile(workbook).get("pdf_links_cleared") != "yes")
+        analysis = None
+        if metadata_only:
+            links, issues, source = {}, [], "metadata"
+        elif workbook and "Citation links" in workbook.sheetnames and not infer_citations:
+            links = workbook_links(workbook["Citation links"], records, source_bib)
             source, issues = "workbook", []
         else:
-            links, issues = inferred_links(records)
+            links, issues, analysis = inferred_links(records, read_pdf_cache(workbook) if incremental else None)
             source = "pdf"
     finally:
-        workbook.close()
-    write_dataset(root, output, records, settings, links, source, issues)
+        if workbook:
+            workbook.close()
+    write_dataset(root, output, records, settings, links, source, issues, analysis)
     print(f"Wrote {output / 'publications.json'} with {len(records)} publications and {len(links)} citation links ({source}).")
     if source == "pdf":
         print(f"Review citation-links.csv and citation-report.json ({len(issues)} issues flagged).")
@@ -394,14 +437,18 @@ def build(root, output):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", help="Dataset directory or https://github.com/OWNER/REPO")
+    parser.add_argument("source", help="Local dataset directory")
     parser.add_argument("--output", type=Path, required=True, help="Directory for publications.json and PDFs")
     parser.add_argument("--subdir", default=".", help="Dataset folder inside the source (default: source root)")
-    parser.add_argument("--ref", help="Branch or tag to clone from GitHub (default: repository default branch)")
+    parser.add_argument("--infer-citations", action="store_true", help="Infer citations from PDFs even if the workbook has citation links")
+    parser.add_argument("--source-bib", action="store_true", help="Use BibTeX as the publication list, with optional workbook metadata and PDFs")
+    parser.add_argument("--incremental", action="store_true", help="Reuse cached PDF references with matching file hashes")
+    parser.add_argument("--metadata-only", action="store_true", help="Build publication records without calculating citation links")
     args = parser.parse_args(argv)
     try:
-        with dataset_path(args.source, args.ref, args.subdir) as root:
-            build(root, args.output.expanduser().resolve())
+        with dataset_path(args.source, args.subdir) as root:
+            build(root, args.output.expanduser().resolve(), args.infer_citations, args.source_bib,
+                  args.incremental, args.metadata_only)
     except (InputError, OSError) as error:
         parser.exit(2, f"publication-map: {error}\n")
 

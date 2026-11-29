@@ -1,18 +1,14 @@
-import { visualizationSourceSchema } from "@research-vis/schema";
 import type { VisualizationData } from "@research-vis/schema";
 
-export type VisualizationSource = File | readonly File[] | string;
+import { readPublicationWorkbook, type WorkbookSource } from "./workbook";
 
-function parseVisualizationData(
-  payload: unknown,
+function withPdfLinks(
+  data: VisualizationData,
   resolvePdf: (path: string, publicationId: string) => string | undefined
 ): VisualizationData {
-  const result = visualizationSourceSchema.safeParse(payload);
-  if (!result.success) throw new Error("Expected a Research Atlas dataset or workspace JSON file.");
-
   return {
-    ...result.data,
-    publications: result.data.publications.map((publication) => ({
+    ...data,
+    publications: data.publications.map((publication) => ({
       ...publication,
       files: {
         ...publication.files,
@@ -23,58 +19,30 @@ function parseVisualizationData(
   };
 }
 
-export async function loadVisualizationData(source: VisualizationSource, signal: AbortSignal): Promise<VisualizationData> {
-  if (source instanceof File) {
-    return parseVisualizationData(JSON.parse(await source.text()), (pdf) => httpUrl(pdf)?.href);
-  }
-  if (typeof source !== "string") return loadDatasetFolder(source, signal);
-
-  const url = httpUrl(source, window.location.href);
-  if (!url) throw new Error("Provide an HTTP or HTTPS URL for the dataset.");
-  const response = await fetch(url, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
-  if (!response.ok) throw new Error(`Could not load the dataset (HTTP ${response.status}).`);
-  return parseVisualizationData(await response.json(), (pdf) => httpUrl(pdf, response.url || url.href)?.href);
-}
-
-async function loadDatasetFolder(files: readonly File[], signal: AbortSignal): Promise<VisualizationData> {
-  const rootJson = files.filter((file) =>
-    file.webkitRelativePath.split("/").length === 2 && file.name.toLowerCase().endsWith(".json")
-    && !["publication-map.json", "citation-report.json"].includes(file.name));
-  const dataset = rootJson.find((file) => file.name === "workspace.json")
-    ?? rootJson.find((file) => file.name === "publications.json")
-    ?? (rootJson.length === 1 ? rootJson[0] : undefined);
-  if (!dataset) {
-    const workbook = files.some((file) => file.webkitRelativePath.split("/").length === 2 && file.name === "publications.xlsx");
-    throw new Error(workbook
-      ? "Convert the workbook with the Publication Map importer, then open the folder containing publications.json."
-      : "Choose a folder containing workspace.json or publications.json.");
-  }
-
-  const payload: unknown = JSON.parse(await dataset.text());
+export async function loadVisualizationData({ folder, file }: WorkbookSource, signal: AbortSignal): Promise<VisualizationData> {
+  const data = await readPublicationWorkbook(file);
   signal.throwIfAborted();
-
-  const filesByPath = new Map(files.map((file) => [file.webkitRelativePath, file]));
-  const folder = dataset.webkitRelativePath.split("/")[0];
-  const base = `https://folder.invalid/${encodeURIComponent(folder)}/`;
+  const filename = file.name.replace(/\.xlsx$/i, ".json");
+  const base = "https://folder.invalid/selected/";
   const objectUrls = new Map<File, string>();
   signal.addEventListener("abort", () => {
     for (const url of objectUrls.values()) URL.revokeObjectURL(url);
   }, { once: true });
 
-  return parseVisualizationData(payload, (pdf, publicationId) => {
+  return withPdfLinks(data, (pdf, publicationId) => {
     const remote = httpUrl(pdf);
     if (remote) return remote.href;
 
     let file: File | undefined;
     const legacyPdf = `/api/workspace/publications/${publicationId}/pdf`;
     if (pdf === legacyPdf && /^[A-Za-z0-9_-]{1,128}$/.test(publicationId)) {
-      file = filesByPath.get(`${folder}/${dataset.name}.pdfs/${publicationId}.pdf`)
-        ?? filesByPath.get(`${folder}/pdfs/${publicationId}.pdf`);
+      file = folder.files.get(`${filename}.pdfs/${publicationId}.pdf`)
+        ?? folder.files.get(`pdfs/${publicationId}.pdf`);
     } else {
       const resolved = httpUrl(pdf, base);
       if (resolved?.href.startsWith(base)) {
         try {
-          file = filesByPath.get(decodeURIComponent(resolved.pathname.slice(1)));
+          file = folder.files.get(decodeURIComponent(resolved.pathname.slice("/selected/".length)));
         } catch {
           return undefined;
         }

@@ -242,6 +242,31 @@ describe("server API", () => {
     await request(app).post("/api/auth/signup").set(EDIT_HEADER, "1").expect(404);
   });
 
+  it("analyzes staged folder inputs with the chosen citation source", async () => {
+    const data = { researcher: { name: "Ada" }, publications: [], citationEdges: [] };
+    const app = await createApp({
+      workspaceFile,
+      analyzeMap: async (folder, _signal, mode) => {
+        expect(mode).toBe("pdf");
+        expect(await readFile(path.join(folder, "pdfs", "Paper one.pdf"), "utf8")).toBe("%PDF-source");
+        expect(await readFile(path.join(folder, "publications.bib"), "utf8")).toBe("BibTeX source");
+        return data;
+      }
+    });
+    function upload(pdfPath: string) {
+      return request(app).post("/api/imports/publication-map").set(EDIT_HEADER, "1")
+        .field("paths", JSON.stringify(["publications.bib", "publications.xlsx", pdfPath]))
+        .field("citationMode", "pdf")
+        .attach("files", Buffer.from("BibTeX source"), "publications.bib")
+        .attach("files", Buffer.from("Workbook source"), "publications.xlsx")
+        .attach("files", Buffer.from("%PDF-source"), "paper.pdf");
+    }
+    expect((await upload("pdfs/Paper one.pdf").expect(200)).body).toEqual(data);
+    await upload("../Paper one.pdf").expect(400);
+    const reader = await createApp({ workspaceFile, readOnly: true });
+    await request(reader).post("/api/imports/publication-map").set(EDIT_HEADER, "1").expect(403);
+  });
+
   it("exposes a public health check and serves the built frontend", async () => {
     const publicDir = dataDir;
     await writeFile(path.join(publicDir, "index.html"), "<!doctype html><title>Research Atlas</title>");

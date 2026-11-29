@@ -1,0 +1,285 @@
+import type { Workbook, Worksheet } from "exceljs";
+import { pdfCitationAnalysisSchema, visualizationDataSchema, type VisualizationData } from "@research-vis/schema";
+
+import type { DatasetFolder } from "./folder";
+
+export type WorkbookSource = { folder: DatasetFolder; file: File };
+
+const publicationColumns = [
+  "bibtex_key", "title", "authors", "year", "publication_type", "venue", "doi",
+  "pdf_path", "page_count", "total_citations", "keywords", "abstract", "bibtex", "id", "subtype"
+];
+const citationColumns = ["citing_key", "cited_key", "match_method", "match_confidence", "reference"];
+const cacheColumns = ["bibtex_key", "sha256", "text"];
+const settingKeys = ["title", "subtitle", "citation_source", "citation_as_of"] as const;
+
+export function workbookFilename(researcher: string): string {
+  let name = researcher.trim().replace(/[<>:"/\\|?*\u0000-\u001f]+/g, "_").replace(/[ .]+$/, "");
+  if (/^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)/i.test(name)) name = "_" + name;
+  return (name || "Researcher") + ".xlsx";
+}
+
+export function workbooksIn(folder: DatasetFolder): File[] {
+  return [...folder.files].filter(([path]) => !path.includes("/") && /\.xlsx$/i.test(path) && !path.startsWith("~$"))
+    .map(([, file]) => file).sort((left, right) => left.name.localeCompare(right.name));
+}
+
+export function findWorkbook(folder: DatasetFolder, researcher: string): File | undefined {
+  const files = workbooksIn(folder);
+  const expected = workbookFilename(researcher).toLowerCase();
+  return files.find(({ name }) => name.toLowerCase() === expected) ?? (!researcher.trim() && files.length === 1 ? files[0] : undefined);
+}
+
+function rows(sheet: Worksheet | undefined) {
+  const result: Record<string, string>[] = [];
+  if (!sheet) return result;
+  const columns = new Map<number, string>();
+  sheet.getRow(1).eachCell((cell, index) => columns.set(index, cell.text.trim().toLowerCase()));
+  sheet.eachRow((row, index) => {
+    if (index === 1) return;
+    const values = Object.fromEntries([...columns].map(([column, key]) => [key, row.getCell(column).text.trim()]));
+    if (Object.values(values).some(Boolean)) result.push(values);
+  });
+  return result;
+}
+
+async function loadWorkbook(file?: File): Promise<Workbook> {
+  const { default: ExcelJS } = await import("exceljs");
+  const workbook = new ExcelJS.Workbook();
+  if (file) await workbook.xlsx.load(await file.arrayBuffer());
+  return workbook;
+}
+
+export async function inspectPublicationWorkbook(file: File) {
+  const workbook = await loadWorkbook(file);
+  const metadata = Object.fromEntries(rows(workbook.getWorksheet("Profile")).map(({ field, value }) => [field, value]));
+  const records = rows(workbook.getWorksheet("Publications"));
+  const links = rows(workbook.getWorksheet("Citation links"));
+  const details = {
+    researcher: metadata.researcher,
+    pdfLinksCleared: metadata.pdf_links_cleared === "yes",
+    pdfPaths: new Map(records.filter((row) => row.bibtex_key && row.pdf_path).map((row) => [row.bibtex_key, row.pdf_path])),
+    publicationCount: records.filter((row) => row.bibtex_key).length,
+    citationCount: links.length
+  };
+  try {
+    return { ...details, data: readData(workbook, file, metadata, records, links), error: undefined };
+  } catch (error) {
+    return { ...details, data: undefined, error: error instanceof Error ? error.message : "Could not read the workbook." };
+  }
+}
+
+export type WorkbookInspection = Awaited<ReturnType<typeof inspectPublicationWorkbook>>;
+
+export async function readPublicationWorkbook(file: File): Promise<VisualizationData> {
+  const result = await inspectPublicationWorkbook(file);
+  if (!result.data) throw new Error(result.error);
+  return result.data;
+}
+
+function readData(workbook: Workbook, file: File, metadata: Record<string, string>,
+  records: Record<string, string>[], links: Record<string, string>[]): VisualizationData {
+  const labels: Record<string, string[]> = {};
+  for (const { count, label } of rows(workbook.getWorksheet("Cluster labels"))) {
+    if (count && label) (labels[count] ??= []).push(label);
+  }
+  if (!workbook.getWorksheet("Publications")) throw new Error("The workbook needs a Publications sheet.");
+  const publications = records.map((row) => {
+    if (!row.bibtex_key || !row.title || !row.authors || !row.year || !row.publication_type) {
+      throw new Error("The Publications sheet needs bibtex_key, title, authors, year, and publication_type for every paper. Prepare older workbooks in Data import.");
+    }
+    const kind = row.publication_type.toLowerCase();
+    const other = ["workshop", "demo", "other"].includes(kind);
+    return {
+      id: row.id || row.bibtex_key,
+      bibtex_key: row.bibtex_key,
+      title: row.title,
+      authors: row.authors.split(/\s+and\s+/i),
+      year: Number(row.year),
+      type: other ? "other peer-reviewed" : kind,
+      subtype: row.subtype || (other ? kind : undefined),
+      venue: row.venue || undefined,
+      doi: row.doi || undefined,
+      page_count: row.page_count ? Number(row.page_count) : undefined,
+      total_citations: row.total_citations ? Number(row.total_citations) : null,
+      keywords: (row.keywords ?? "").split(/[,;]/).map((label) => label.trim()).filter(Boolean)
+        .map((label) => ({ label, source: "manual", confidence: "high" })),
+      abstract: row.abstract || undefined,
+      bibtex: row.bibtex || undefined,
+      files: { pdf: row.pdf_path || undefined }
+    };
+  });
+  const ids = new Map(publications.map((paper) => [paper.bibtex_key, paper.id]));
+  if (ids.size !== publications.length || new Set(ids.values()).size !== publications.length) {
+    throw new Error("Each publication needs a unique BibTeX key and ID.");
+  }
+  const citationEdges = links.map((row, index) => {
+    const from = ids.get(row.citing_key);
+    const to = ids.get(row.cited_key);
+    if (!from || !to || from === to) throw new Error("The Citation links sheet contains an invalid citation pair.");
+    return {
+      id: String(index + 1), source_publication_id: from, target_publication_id: to,
+      match_method: row.match_method || "manual",
+      match_confidence: row.match_confidence || "manual",
+      matched_reference_text: row.reference || undefined
+    };
+  });
+  const parsed = visualizationDataSchema.safeParse({
+    researcher: { name: metadata.researcher || file.name.replace(/\.xlsx$/i, "") },
+    publications, citationEdges,
+    pdfAnalysis: readAnalysis(workbook, metadata),
+    mapSettings: { ...Object.fromEntries(settingKeys.map((key) => [key, metadata[key]])), kmeans_labels: labels }
+  });
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new Error(`Invalid workbook data at ${issue.path.join(".")}: ${issue.message}`);
+  }
+  return parsed.data;
+}
+
+function readAnalysis(workbook: Workbook, metadata: Record<string, string>): VisualizationData["pdfAnalysis"] {
+  const sheet = workbook.getWorksheet("PDF analysis");
+  if (!sheet || metadata.pdf_analysis_format !== "1") return;
+  const entries = new Map<string, { bibtexKey: string; sha256: string; referenceText: string }>();
+  sheet.eachRow((row, index) => {
+    if (index === 1) return;
+    const bibtexKey = row.getCell(1).text;
+    const sha256 = row.getCell(2).text;
+    const entry = entries.get(bibtexKey) ?? { bibtexKey, sha256, referenceText: "" };
+    if (entry.sha256 === sha256) {
+      entry.referenceText += row.getCell(3).text;
+      entries.set(bibtexKey, entry);
+    }
+  });
+  const parsed = pdfCitationAnalysisSchema.safeParse({
+    sources: [...entries.values()], reused: Number(metadata.pdf_analysis_reused || 0), extracted: Number(metadata.pdf_analysis_extracted || 0)
+  });
+  return parsed.success ? parsed.data : undefined;
+}
+
+function replaceSheet(workbook: Workbook, name: string, headers: string[]) {
+  const previous = workbook.getWorksheet(name);
+  if (previous) workbook.removeWorksheet(previous.id);
+  const result = workbook.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] });
+  result.columns = headers.map((header) => ({
+    header, width: header === "title" ? 55 : ["authors", "abstract", "bibtex", "pdf_path"].includes(header) ? 35 : 23
+  }));
+  result.getRow(1).font = { bold: true };
+  return result;
+}
+
+async function workbookFile(workbook: Workbook, name: string): Promise<File> {
+  const bytes = new Uint8Array(await workbook.xlsx.writeBuffer());
+  return new File([bytes], name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
+export async function createPublicationWorkbook(data: VisualizationData, researcher: string, options?: {
+  template?: File;
+  pdfLinksCleared?: boolean;
+}): Promise<File> {
+  const workbook = await loadWorkbook(options?.template);
+  const profile = rows(workbook.getWorksheet("Profile"));
+  const linksCleared = options?.pdfLinksCleared === true;
+  const sheet = (name: string, headers: string[]) => replaceSheet(workbook, name, headers);
+  const previousCache = workbook.getWorksheet("PDF analysis");
+  if (previousCache) workbook.removeWorksheet(previousCache.id);
+  const previousLabels = workbook.getWorksheet("Cluster labels");
+  if (previousLabels) workbook.removeWorksheet(previousLabels.id);
+  const publications = sheet("Publications", publicationColumns);
+  const keys = new Map(data.publications.map((paper) => [paper.id, paper.bibtex_key ?? paper.id]));
+  for (const paper of data.publications) {
+    publications.addRow([
+      keys.get(paper.id), paper.title, paper.authors.join(" and "), paper.year,
+      ["book", "journal", "conference"].includes(paper.type) ? paper.type : "other",
+      paper.venue, paper.doi, paper.files.pdf, paper.page_count,
+      paper.total_citations === undefined ? paper.citation_count : paper.total_citations,
+      paper.keywords.map(({ label }) => label).join(", "), paper.abstract, paper.bibtex, paper.id, paper.subtype
+    ]);
+  }
+  const links = sheet("Citation links", citationColumns);
+  for (const edge of data.citationEdges) {
+    links.addRow([keys.get(edge.source_publication_id), keys.get(edge.target_publication_id),
+      edge.match_method, edge.match_confidence, edge.matched_reference_text]);
+  }
+  const profileSheet = sheet("Profile", ["field", "value"]);
+  const managed = new Set(["researcher", "pdf_links_cleared", ...settingKeys]);
+  for (const row of profile) {
+    if (!managed.has(row.field) && !row.field?.startsWith("pdf_analysis_")) profileSheet.addRow([row.field, row.value]);
+  }
+  profileSheet.addRow(["researcher", researcher]);
+  if (linksCleared) profileSheet.addRow(["pdf_links_cleared", "yes"]);
+  for (const key of settingKeys) if (data.mapSettings?.[key]) profileSheet.addRow([key, data.mapSettings[key]]);
+  if (data.pdfAnalysis) {
+    profileSheet.addRow(["pdf_analysis_format", "1"]);
+    profileSheet.addRow(["pdf_analysis_reused", data.pdfAnalysis.reused]);
+    profileSheet.addRow(["pdf_analysis_extracted", data.pdfAnalysis.extracted]);
+    const cache = sheet("PDF analysis", cacheColumns);
+    cache.state = "hidden";
+    for (const source of data.pdfAnalysis.sources) {
+      for (const part of source.referenceText.match(/[\s\S]{1,12000}/gu) ?? [""]) {
+        cache.addRow([source.bibtexKey, source.sha256, part]);
+      }
+    }
+  }
+  if (Object.keys(data.mapSettings?.kmeans_labels ?? {}).length) {
+    const labels = sheet("Cluster labels", ["count", "label"]);
+    for (const [count, names] of Object.entries(data.mapSettings!.kmeans_labels!)) {
+      for (const label of names) labels.addRow([count, label]);
+    }
+  }
+  return workbookFile(workbook, options?.template?.name ?? workbookFilename(researcher));
+}
+
+export async function updatePublicationWorkbook(file: File | undefined, researcher: string, edit:
+  | { action: "researcher"; name: string }
+  | { action: "clear-bibliography" | "clear-pdfs" | "clear-citations" | "discover-pdfs" }
+  | { action: "link-pdf"; key: string; path: string }
+): Promise<File> {
+  const workbook = await loadWorkbook(file);
+  function getSheet(name: string, columns: string[]) {
+    return workbook.getWorksheet(name) ?? replaceSheet(workbook, name, columns);
+  }
+  const publications = getSheet("Publications", publicationColumns);
+  const profile = getSheet("Profile", ["field", "value"]);
+  function setField(key: string, value: string) {
+    let found = false;
+    profile.eachRow((row, index) => {
+      if (index > 1 && row.getCell(1).text === key) {
+        row.getCell(2).value = value;
+        found = true;
+      }
+    });
+    if (!found) profile.addRow([key, value]);
+  }
+  if (!file) setField("researcher", researcher);
+  if (edit.action === "researcher") setField("researcher", edit.name);
+  if (edit.action === "discover-pdfs") setField("pdf_links_cleared", "");
+  if (edit.action === "clear-bibliography") publications.spliceRows(2, publications.rowCount);
+  if (edit.action === "clear-pdfs" || edit.action === "link-pdf") {
+    let keyColumn = 0;
+    let pdfColumn = 0;
+    publications.getRow(1).eachCell((cell, index) => {
+      if (cell.text.trim().toLowerCase() === "bibtex_key") keyColumn = index;
+      if (cell.text.trim().toLowerCase() === "pdf_path") pdfColumn = index;
+    });
+    if (pdfColumn === 0) {
+      pdfColumn = publications.getRow(1).cellCount + 1;
+      publications.getRow(1).getCell(pdfColumn).value = "pdf_path";
+    }
+    publications.eachRow((row, index) => {
+      if (index === 1) return;
+      if (edit.action === "clear-pdfs") row.getCell(pdfColumn).value = null;
+      else if (edit.action === "link-pdf" && keyColumn && row.getCell(keyColumn).text === edit.key) {
+        row.getCell(pdfColumn).value = edit.path;
+      }
+    });
+    if (edit.action === "clear-pdfs") setField("pdf_links_cleared", "yes");
+  }
+  if (edit.action === "clear-bibliography" || edit.action === "clear-pdfs" || edit.action === "clear-citations") {
+    replaceSheet(workbook, "Citation links", citationColumns);
+    const cache = workbook.getWorksheet("PDF analysis");
+    if (cache) workbook.removeWorksheet(cache.id);
+    for (const key of ["format", "reused", "extracted"]) setField("pdf_analysis_" + key, "");
+  } else getSheet("Citation links", citationColumns);
+  return workbookFile(workbook, file?.name ?? workbookFilename(researcher));
+}

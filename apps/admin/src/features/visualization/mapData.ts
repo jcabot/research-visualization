@@ -39,7 +39,7 @@ export function toMapPapers({ publications, citationEdges }: VisualizationData):
       ...publicationKind(paper),
       citations: paper.total_citations !== undefined ? paper.total_citations : paper.citation_count || null,
       refs: [...references[id]].sort((left, right) => left - right),
-      bibtex: paper.bibtex ?? generateBibtex(paper, key),
+      bibtex: paper.bibtex ?? generateBibtex(paper, paper.bibtex_key ?? key),
       keywords: paper.keywords.map((keyword) => keyword.label).join(", "),
       pdf_url: paper.files.pdf,
       download_stem: key

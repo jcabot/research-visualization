@@ -56,13 +56,11 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadTarget, setUploadTarget] = useState<string | null>(null);
-  const [minimumCitations, setMinimumCitations] = useState(0);
   const [sortKey, setSortKey] = useState<PublicationSortKey>("year");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const displayedPublications = useMemo(() => {
-    const filtered = publications.filter((publication) => publication.citation_count >= minimumCitations);
-    return sortPublications(filtered, sortKey, sortDirection);
-  }, [publications, minimumCitations, sortKey, sortDirection]);
+    return sortPublications(publications, sortKey, sortDirection);
+  }, [publications, sortKey, sortDirection]);
 
   if (publications.length === 0) {
     return (
@@ -183,15 +181,6 @@ export function PublicationsTable({ publications, onUpdated }: PublicationsTable
 
   return (
     <div className="publications-table-wrap">
-      <label className="citation-filter">
-        Show only publications with this minimal number of citations
-        <input
-          type="number"
-          min={0}
-          value={minimumCitations}
-          onChange={(event) => setMinimumCitations(Math.max(0, Number(event.target.value) || 0))}
-        />
-      </label>
       <input
         ref={fileInputRef}
         type="file"

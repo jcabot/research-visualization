@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -36,7 +37,7 @@ type FieldErrors = {
   homepage: string | null;
 };
 
-export function AdminWorkspace() {
+export function AdminWorkspace({ children, sourceSelected = false }: { children?: ReactNode; sourceSelected?: boolean }) {
   const { workspace, loading, error: workspaceError, setWorkspace, reload, replacePublication } = useWorkspaceData();
   const [draft, setDraft] = useState<ResearcherProfile | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
@@ -147,13 +148,15 @@ export function AdminWorkspace() {
         </div>
       </header>
 
+      {children}
+
       <section className="profile-panel">
         <div className="panel-heading">
           <div>
             <h2>Researcher profile</h2>
             <p>
               Save your profile to apply changes to your workspace.
-              Publications are imported exclusively from the full BibTeX export below.
+              The publication workbook is named after the saved researcher.
             </p>
           </div>
           <div className="panel-status">
@@ -220,7 +223,7 @@ export function AdminWorkspace() {
         </form>
         {scholarUrlChanged && <p className="hint">Save the Google Scholar URL to enable import and citation collection.</p>}
         <div className="profile-import-list">
-          <BibtexImportRow importing={operation === "importing"} disabled={busy || scholarUrlChanged} onImport={importBibtex} />
+          {!children && <BibtexImportRow importing={operation === "importing"} disabled={busy || scholarUrlChanged} onImport={importBibtex} />}
         </div>
         {profileError && (
           <p className="form-error" role="alert">
@@ -229,7 +232,7 @@ export function AdminWorkspace() {
         )}
       </section>
 
-      <section className="profile-panel">
+      {!sourceSelected && <section className="profile-panel">
         <div className="panel-heading compact">
           <div>
             <h2>Imported publications</h2>
@@ -262,13 +265,8 @@ export function AdminWorkspace() {
             <AlertTriangle size={16} /> {error ?? workspaceError}
           </p>
         )}
-        {workspace.publications.length > 0 && (
-          <div className="profile-actions">
-            <a href="/api/dataset?download=1" download="publications.json">Download visualization data</a>
-          </div>
-        )}
         <PublicationsTable publications={workspace.publications} onUpdated={replacePublication} />
-      </section>
+      </section>}
     </main>
   );
 }

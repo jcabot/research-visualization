@@ -17,10 +17,22 @@ export const publicationMapSettingsSchema = z.object({
 
 export type PublicationMapSettings = z.infer<typeof publicationMapSettingsSchema>;
 
+export const pdfCitationAnalysisSchema = z.object({
+  sources: z.array(z.object({
+    bibtexKey: z.string().min(1),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    referenceText: z.string()
+  })),
+  reused: z.number().int().nonnegative(),
+  extracted: z.number().int().nonnegative()
+});
+
 export const visualizationDataSchema = z.object({
   researcher: z.object({ name: z.string() }),
   publications: z.array(publicationSchema),
   citationEdges: z.array(citationEdgeSchema),
+  bibtexDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  pdfAnalysis: pdfCitationAnalysisSchema.optional(),
   mapSettings: publicationMapSettingsSchema.optional()
 });
 

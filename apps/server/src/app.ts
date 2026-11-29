@@ -16,12 +16,14 @@ import {
 } from "./imports";
 import { FileStore } from "./storage";
 import { mountPublicApp } from "./static";
+import { publicationMapImport, type AnalyzeMap } from "./publicationMapImport";
 
 export type AppOptions = {
   workspaceFile?: string;
   readOnly?: boolean;
   fetcher?: typeof fetch;
   publicDir?: string;
+  analyzeMap?: AnalyzeMap;
 };
 
 const profileUpdateSchema = z.object({
@@ -247,6 +249,8 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
       response.status(201).json({ source: "bibtex", ...counts, total: updated.publications.length });
     } catch (error) { next(error); }
   });
+
+  app.post("/api/imports/publication-map", publicationMapImport(options.analyzeMap));
 
   app.post("/api/imports/citations", async (request, response, next) => {
     try {

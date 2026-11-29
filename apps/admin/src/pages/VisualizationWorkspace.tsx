@@ -1,28 +1,28 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import type { VisualizationData } from "@research-vis/schema";
 
-import { loadVisualizationData, type VisualizationSource } from "../features/visualization/dataSource";
+import { loadVisualizationData } from "../features/visualization/dataSource";
+import { FolderPicker } from "../features/visualization/FolderPicker";
+import { downloadSourceFile } from "../features/visualization/folder";
+import { findWorkbook, workbookFilename, type WorkbookSource } from "../features/visualization/workbook";
 import { WorkspaceVisualizer } from "../features/visualization/WorkspaceVisualizer";
 
-type LoadResult = {
-  source: VisualizationSource;
-  data: VisualizationData;
-} | {
-  source: VisualizationSource;
-  error: string;
-};
+type LoadResult = { source: WorkbookSource; data: VisualizationData } | { source: WorkbookSource; error: string };
 
-export function VisualizationWorkspace({ importEnabled }: { importEnabled: boolean }) {
-  const [params, setParams] = useSearchParams();
-  const [localSource, setLocalSource] = useState<File | File[] | null>(null);
-  const datasetUrl = params.get("data");
-  const source = localSource ?? datasetUrl ?? "/api/dataset";
+export function VisualizationWorkspace({ importEnabled, source, researcher, onOpen }: {
+  importEnabled: boolean;
+  source?: WorkbookSource;
+  researcher: string;
+  onOpen: (source: WorkbookSource) => void;
+}) {
   const [result, setResult] = useState<LoadResult>();
-  const current = result?.source === source ? result : undefined;
+  const [pickerError, setPickerError] = useState<string>();
+  const current = source && result?.source === source ? result : undefined;
 
   useEffect(() => {
+    if (!source) return;
     const controller = new AbortController();
     loadVisualizationData(source, controller.signal)
       .then((data) => {
@@ -30,61 +30,49 @@ export function VisualizationWorkspace({ importEnabled }: { importEnabled: boole
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
-          const message = error instanceof SyntaxError ? "The dataset is not valid JSON."
-            : error instanceof Error ? error.message : "Could not load the dataset.";
-          setResult({ source, error: message });
+          setResult({ source, error: error instanceof Error ? error.message : "Could not open the workbook." });
         }
       });
     return () => controller.abort();
   }, [source]);
 
-  function useImportedData() {
-    setLocalSource(null);
-    setParams((previous) => {
-      const next = new URLSearchParams(previous);
-      next.delete("data");
-      return next;
-    });
+  function open(workbook: WorkbookSource) {
+    setPickerError(undefined);
+    onOpen(workbook);
   }
 
   return (
     <>
       <div className="visualization-source">
-        <label>
-          Open a dataset JSON file
-          <input type="file" accept=".json,application/json" onChange={(event) => {
-            const selected = event.currentTarget.files?.[0];
-            if (selected) setLocalSource(selected);
-            event.currentTarget.value = "";
+        <FolderPicker sourceName={source?.file.name}
+          onWorkbook={(file) => open({ file, folder: { name: file.name, files: new Map() } })}
+          onFolder={(folder) => {
+            const file = findWorkbook(folder, researcher);
+            if (file) open({ file, folder });
+            else setPickerError(researcher.trim()
+              ? "Could not find " + workbookFilename(researcher) + " in the selected folder. You can choose an Excel file directly."
+              : "Choose an Excel file directly, or save the researcher name to find the workbook by name.");
           }} />
-        </label>
-        <label>
-          Open a data folder with PDFs
-          <input type="file" {...{ webkitdirectory: "" }} onChange={(event) => {
-            const selected = Array.from(event.currentTarget.files ?? []);
-            if (selected.length) setLocalSource(selected);
-            event.currentTarget.value = "";
-          }} />
-        </label>
-        {(localSource || datasetUrl !== null) && (
-          <>
-            <span>{Array.isArray(localSource)
-              ? localSource[0]?.webkitRelativePath.split("/")[0]
-              : localSource?.name ?? "Dataset from URL"}</span>
-            <button type="button" className="secondary-action" onClick={useImportedData}>Use imported data</button>
-          </>
-        )}
+        {source && current && "data" in current && <button type="button" className="secondary-action"
+          onClick={() => downloadSourceFile(source.file.name, source.file)}>Download workbook</button>}
       </div>
-      {!current ? (
-        <main className="workspace-state"><Loader2 className="spin" /> Loading visualization…</main>
+      {pickerError && <div className="workspace-state" role="alert"><AlertTriangle /> {pickerError}</div>}
+      {!source ? (
+        <main className="empty-visualization">
+          <h1>Open a publication workbook</h1>
+          <p>Choose an Excel file, or choose a folder to open the researcher’s workbook and its PDFs.</p>
+          {importEnabled && <Link to="/import">Go to Data import to prepare a workbook</Link>}
+        </main>
+      ) : !current ? (
+        <main className="workspace-state"><Loader2 className="spin" /> Reading workbook…</main>
       ) : "error" in current ? (
-        <main className="workspace-state" role="alert"><AlertTriangle /> {current.error}</main>
+        <main className="workspace-state" role="alert"><AlertTriangle /> {current.error}{" "}
+          {importEnabled && <Link to="/import">Go to Data import</Link>}
+        </main>
       ) : current.data.publications.length === 0 ? (
         <main className="empty-visualization">
-          <h1>No publications to visualize</h1>
-          <p>{importEnabled && source === "/api/dataset"
-            ? <>Import a BibTeX file in <Link to="/import">Data import</Link> or open a dataset above.</>
-            : "Open a dataset with publications."}</p>
+          <h1>No publications in this workbook</h1>
+          {importEnabled && <Link to="/import">Go to Data import to add publications</Link>}
         </main>
       ) : (
         <WorkspaceVisualizer {...current.data} />

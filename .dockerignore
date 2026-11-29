@@ -7,7 +7,6 @@
 **/dist
 data
 docs
-examples
 *.log
 *.mp4
 .DS_Store
