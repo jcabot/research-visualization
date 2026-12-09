@@ -6,6 +6,7 @@ import type { Publication, ResearcherProfile } from "@research-vis/schema";
 import { z } from "zod";
 
 import {
+  fetchPublicationPdf,
   fetchScholarPublications,
   fetchScholarCitations,
   findPdfCandidates,
@@ -37,10 +38,12 @@ const profileUpdateSchema = z.object({
 const pdfCandidateRequestSchema = z.object({
   orcid: z.string().trim().max(100).optional(),
   scholarUrl: z.string().trim().max(2_000).optional(),
+  websites: z.array(z.string().trim().max(2_000)).max(5).optional(),
   works: z.array(z.object({
     key: z.string().trim().min(1).max(300),
     title: z.string().trim().max(2_000),
-    doi: z.string().trim().max(500).optional()
+    doi: z.string().trim().max(500).optional(),
+    authors: z.array(z.string().trim().min(1).max(300)).max(50).optional()
   }).strict()).max(2_000)
 }).strict();
 
@@ -261,13 +264,24 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
     } catch (error) { next(error); }
   });
 
+  app.post("/api/imports/pdf", async (request, response, next) => {
+    try {
+      const body = z.object({ url: z.string().trim().min(1).max(2_000) }).strict().parse(request.body);
+      const pdf = await fetchPublicationPdf(body.url, fetcher);
+      response.type("application/pdf").send(Buffer.from(pdf));
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/imports/pdf-candidates", async (request, response, next) => {
     try {
       const body = pdfCandidateRequestSchema.parse(request.body);
       validateProfileUpdate({ orcid: body.orcid, scholarUrl: body.scholarUrl });
       const pdfs = await findPdfCandidates({
         orcid: body.orcid ?? "",
-        scholarUrl: body.scholarUrl ?? ""
+        scholarUrl: body.scholarUrl ?? "",
+        websites: body.websites ?? []
       }, body.works, fetcher);
       response.json({ pdfs });
     } catch (error) {

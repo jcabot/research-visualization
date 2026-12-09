@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { isValidOrcid, isValidScholarProfileUrl, removeBibliographyEntry, scanBibliography, type BibliographyEntry, type ResearcherProfile } from "@research-vis/schema";
+import { isValidOrcid, isValidScholarProfileUrl, readPdfWebsites, removeBibliographyEntry, scanBibliography, usablePdfWebsites, type BibliographyEntry, type ResearcherProfile } from "@research-vis/schema";
 
 import { api } from "../../api/client";
 import { useWorkspaceData } from "../../workspace/WorkspaceDataContext";
@@ -13,6 +13,7 @@ import {
 import { createPublicationWorkbook, updatePublicationWorkbook, type WorkbookSource } from "./workbook";
 
 const bibName = "publications.bib";
+type IdentityDraft = { name: string; orcid: string; scholarUrl: string; websites: string };
 type Edit = Parameters<typeof updatePublicationWorkbook>[2];
 type Progress = Awaited<ReturnType<typeof inspectFolderPdfs>>;
 type Result = WorkbookSource & { publications: number; citations: number; reused: number; extracted: number; prepared: boolean };
@@ -23,7 +24,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
   onVisualize: (dataset: WorkbookSource) => void;
 }) {
   const { workspace, setWorkspace } = useWorkspaceData();
-  const [identityDraft, setIdentityDraft] = useState<{ name: string; orcid: string; scholarUrl: string }>();
+  const [identityDraft, setIdentityDraft] = useState<IdentityDraft>();
   const [result, setResult] = useState<Result>();
   const [working, setWorking] = useState<string>();
   const [message, setMessage] = useState<string>();
@@ -36,12 +37,14 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
   const researcher = selection?.inspection?.researcher ?? workspace.profile.name;
   const savedOrcid = selection?.inspection?.orcid ?? workspace.profile.orcid;
   const savedScholar = selection?.inspection?.scholarUrl ?? workspace.profile.scholarUrl;
-  const identity = identityDraft ?? { name: researcher, orcid: savedOrcid, scholarUrl: savedScholar };
+  const savedWebsites = selection?.inspection?.websites ?? "";
+  const identity = identityDraft ?? { name: researcher, orcid: savedOrcid, scholarUrl: savedScholar, websites: savedWebsites };
   const identityErrors = {
     orcid: isValidOrcid(identity.orcid) ? null : "Enter a valid ORCID (0000-0000-0000-000X) or leave it empty.",
     scholarUrl: isValidScholarProfileUrl(identity.scholarUrl)
       ? null
-      : "Enter a Google Scholar profile URL (scholar.google…/citations?user=…) or leave it empty."
+      : "Enter a Google Scholar profile URL (scholar.google…/citations?user=…) or leave it empty.",
+    websites: readPdfWebsites(identity.websites).error
   };
   const bibliography = selection?.bibliography ?? (selection?.current
     ? toMapPapers(selection.current.data).map((paper) => paper.bibtex).join("\n") : "");
@@ -87,7 +90,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
       if (!current.workbook) {
         const name = workspace.profile.name.trim();
         const file = await updatePublicationWorkbook(undefined, name, {
-          action: "researcher", name, orcid: workspace.profile.orcid, scholarUrl: workspace.profile.scholarUrl
+          action: "researcher", name, orcid: workspace.profile.orcid, scholarUrl: workspace.profile.scholarUrl, websites: ""
         });
         signal.throwIfAborted();
         const folder = await writeFiles(current.folder, [file]);
@@ -156,7 +159,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
       const next = await inspectFolder(folder);
       onSelect({ ...next, bibliography: clearedBib ? "" : selection.bibliography });
       setResult(undefined);
-      if (edit.action === "researcher") setIdentityDraft({ name: "", orcid: "", scholarUrl: "" });
+      if (edit.action === "researcher") setIdentityDraft({ name: "", orcid: "", scholarUrl: "", websites: "" });
       setMessage("Step cleared in the selected folder.");
     });
   }
@@ -165,10 +168,13 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
     const name = identity.name.trim();
     const orcid = identity.orcid.trim();
     const scholarUrl = identity.scholarUrl.trim();
-    if (!selection?.workbook || !name || identityErrors.orcid || identityErrors.scholarUrl) return;
+    const websites = readPdfWebsites(identity.websites);
+    if (!selection?.workbook || !name || identityErrors.orcid || identityErrors.scholarUrl || identityErrors.websites) return;
     await perform("Saving researcher", async (signal) => {
       const previousName = selection.workbook?.name;
-      const workbook = await updatePublicationWorkbook(selection.workbook, name, { action: "researcher", name, orcid, scholarUrl });
+      const workbook = await updatePublicationWorkbook(selection.workbook, name, {
+        action: "researcher", name, orcid, scholarUrl, websites: websites.websites.join("\n")
+      });
       let folder = await writeFiles(selection.folder, [workbook]);
       if (previousName && previousName !== workbook.name) {
         await removeSourceFile(selection.folder, previousName);
@@ -255,25 +261,25 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
       const discovered = new Map<string, string>();
       const orcid = selection.inspection?.orcid ?? "";
       const scholarUrl = selection.inspection?.scholarUrl ?? "";
-      if (orcid || scholarUrl) {
-        try {
-          const found = await api<{ pdfs: { key: string; url: string }[] }>("/api/imports/pdf-candidates", {
-            method: "POST",
-            body: {
-              orcid, scholarUrl,
-              works: entries.map((entry) => ({
-                key: entry.key,
-                title: papers.get(entry.key)?.title ?? entry.title,
-                doi: entry.doi ?? papers.get(entry.key)?.doi
-              }))
-            },
-            signal
-          });
-          for (const item of found.pdfs) discovered.set(item.key, item.url);
-        } catch (caught) {
-          signal.throwIfAborted();
-          if (!(caught instanceof Error)) throw caught;
-        }
+      try {
+        const found = await api<{ pdfs: { key: string; url: string }[] }>("/api/imports/pdf-candidates", {
+          method: "POST",
+          body: {
+            orcid, scholarUrl,
+            websites: usablePdfWebsites(selection.inspection?.websites ?? ""),
+            works: entries.map((entry) => ({
+              key: entry.key,
+              title: papers.get(entry.key)?.title ?? entry.title,
+              doi: entry.doi ?? papers.get(entry.key)?.doi,
+              authors: papers.get(entry.key)?.authors ?? []
+            }))
+          },
+          signal
+        });
+        for (const item of found.pdfs) discovered.set(item.key, item.url);
+      } catch (caught) {
+        signal.throwIfAborted();
+        if (!(caught instanceof Error)) throw caught;
       }
       let recovered = 0;
       let unavailable = 0;
@@ -285,9 +291,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
         try {
           const url = new URL(entry.pdfUrl ?? paper?.sources.pdf ?? discovered.get(entry.key) ?? paper?.files.pdf ?? "");
           if (url.protocol !== "https:" || url.username || url.password) throw new Error("No public PDF URL");
-          const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal });
-          if (!response.ok || Number(response.headers.get("content-length")) > 25 * 1024 * 1024) throw new Error("PDF unavailable");
-          pdf = await response.blob();
+          pdf = await api<Blob>("/api/imports/pdf", { method: "POST", body: { url: url.toString() }, signal });
           if (!await isPdf(pdf)) throw new Error("Invalid PDF");
         } catch {
           signal.throwIfAborted();
@@ -378,14 +382,21 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
                 onChange={(event) => setIdentityDraft({ ...identity, scholarUrl: event.target.value })} />
               {identityErrors.scholarUrl && <span className="field-error">{identityErrors.scholarUrl}</span>}
             </label>
-            <p>ORCID and Google Scholar are optional. They are used to find open copies when recovering PDFs.</p>
+            <label>
+              <span>Websites (optional)</span>
+              <textarea rows={4} placeholder={"https://example.com\nhttps://blog.example.com"} value={identity.websites}
+                aria-invalid={Boolean(identityErrors.websites)} disabled={Boolean(working)}
+                onChange={(event) => setIdentityDraft({ ...identity, websites: event.target.value })} />
+              {identityErrors.websites && <span className="field-error">{identityErrors.websites}</span>}
+            </label>
+            <p>ORCID, Google Scholar, and websites are optional. Put one website address per line, up to 5. Recovery uses them to find an open PDF, including a file of the same name on those sites.</p>
             {selection.inspection?.researcher && <p>Read from the selected workbook.</p>}
             <div className="profile-actions">
               <button type="submit" className="primary-action" disabled={Boolean(working) || !identity.name.trim()
-                || Boolean(identityErrors.orcid || identityErrors.scholarUrl)}>Save researcher</button>
+                || Boolean(identityErrors.orcid || identityErrors.scholarUrl || identityErrors.websites)}>Save researcher</button>
               {researcher && <button type="button" className="secondary-action" disabled={Boolean(working)}
-                onClick={() => void clearStep({ action: "researcher", name: "", orcid: "", scholarUrl: "" },
-                  "Clear the researcher name, ORCID, and Google Scholar profile in this folder’s workbook?")}>Clear researcher</button>}
+                onClick={() => void clearStep({ action: "researcher", name: "", orcid: "", scholarUrl: "", websites: "" },
+                  "Clear the researcher name, ORCID, Google Scholar profile, and websites in this folder’s workbook?")}>Clear researcher</button>}
             </div>
           </form>}
         </ImportStep>
@@ -439,7 +450,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
         <ImportStep title="Provide the PDFs" status={!entries.length ? "Waiting for publications" : !finished ? "Checking PDFs"
           : linked + " of " + entries.length + " PDFs linked"}>
           {ready && selection && entries.length > 0 && <>
-            <p>Use PDFs in the folder, recover missing ones, or choose a replacement for an individual paper. Recovery uses a direct PDF link, then the saved ORCID or Google Scholar profile.</p>
+            <p>Use PDFs in the folder, recover missing ones, or choose a replacement for an individual paper. Recovery uses a direct PDF link, then the saved ORCID or Google Scholar profile. It then checks the saved websites for a PDF with the same name, and searches arXiv for the same title and authors.</p>
             {!selection.folder.handle && <p>Add PDFs to the folder and reopen it to refresh the list.</p>}
             <div className="profile-actions">
               <button type="button" className="secondary-action" disabled={Boolean(working) || !finished || linked === entries.length || !selection.folder.handle || selection.inspection?.pdfLinksCleared}

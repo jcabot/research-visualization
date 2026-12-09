@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { load } from "cheerio";
 import type { CheerioAPI } from "cheerio";
-import { decodeBibtexText } from "@research-vis/schema";
+import { decodeBibtexText, usablePdfWebsites } from "@research-vis/schema";
 import type { CitationRecord, Publication } from "@research-vis/schema";
 
 export { decodeBibtexText };
@@ -259,11 +259,11 @@ export function normalizedTitleYear(title: string, year: number): string {
   return `${normalizedTitle(title)}|${year}`;
 }
 
-export type PdfLookupWork = { key: string; title: string; doi?: string };
+export type PdfLookupWork = { key: string; title: string; doi?: string; authors?: string[] };
 export type PdfCandidate = { key: string; url: string };
 
 export async function findPdfCandidates(
-  profile: { orcid: string; scholarUrl: string },
+  profile: { orcid: string; scholarUrl: string; websites?: string[] },
   works: PdfLookupWork[],
   fetcher: typeof fetch = fetch
 ): Promise<PdfCandidate[]> {
@@ -295,10 +295,263 @@ export async function findPdfCandidates(
     }
   }
 
-  return works.flatMap((work) => {
+  const found = new Map<string, string>();
+  for (const work of works) {
     const url = byDoi.get(normalizeDoi(work.doi?.replace(/\\/g, "")) ?? "") ?? byTitle.get(normalizedTitle(work.title));
+    if (url) found.set(work.key, url);
+  }
+  let missing = works.filter((work) => !found.has(work.key));
+  const websites = acceptedWebsites(profile.websites ?? []);
+  if (missing.length && websites.length) {
+    try {
+      for (const candidate of await findWebsitePdfs(websites, missing, fetcher)) {
+        if (!found.has(candidate.key)) found.set(candidate.key, candidate.url);
+      }
+    } catch {
+      // A personal site is optional when it cannot be read.
+    }
+    missing = missing.filter((work) => !found.has(work.key));
+  }
+  if (missing.length) {
+    try {
+      for (const candidate of await findArxivPdfs(missing, fetcher)) found.set(candidate.key, candidate.url);
+    } catch {
+      // A title search is optional when arXiv is unavailable.
+    }
+  }
+  return works.flatMap((work) => {
+    const url = found.get(work.key);
     return url ? [{ key: work.key, url }] : [];
   });
+}
+
+const maxWebsitePages = 6;
+const websiteTimeoutMs = 8_000;
+
+function acceptedWebsites(values: readonly string[]): string[] {
+  const websites: string[] = [];
+  for (const value of values) {
+    for (const website of usablePdfWebsites(value)) {
+      if (!websites.includes(website)) websites.push(website);
+      if (websites.length === 5) return websites;
+    }
+  }
+  return websites;
+}
+
+async function findWebsitePdfs(websites: readonly string[], works: PdfLookupWork[], fetcher: typeof fetch): Promise<PdfCandidate[]> {
+  const links = await collectWebsitePdfLinks(websites, fetcher);
+  const found: PdfCandidate[] = [];
+  for (const work of works) {
+    const title = comparableName(work.title);
+    if (!title) continue;
+    const match = links.find((link) => link.names.some((name) => name === title));
+    if (match) found.push({ key: work.key, url: match.url });
+  }
+  return found;
+}
+
+type SitePdfLink = { url: string; names: string[] };
+
+async function collectWebsitePdfLinks(websites: readonly string[], fetcher: typeof fetch): Promise<SitePdfLink[]> {
+  const found: SitePdfLink[] = [];
+  const seenPages = new Set<string>();
+  for (const website of websites) {
+    const start = websiteUrl(website);
+    if (!start) continue;
+    const queue: { url: URL; depth: number; priority: number }[] = [{ url: start, depth: 0, priority: 0 }];
+    let pages = 0;
+    while (queue.length > 0 && pages < maxWebsitePages) {
+      queue.sort((left, right) => left.priority - right.priority || left.depth - right.depth);
+      const next = queue.shift();
+      if (!next) break;
+      const pageKey = `${next.url.origin}${next.url.pathname}`;
+      if (seenPages.has(pageKey)) continue;
+      seenPages.add(pageKey);
+      pages += 1;
+      const html = await readWebsiteHtml(next.url, fetcher);
+      if (!html) continue;
+      const $ = load(html);
+      const follow: { url: URL; priority: number }[] = [];
+      $("a[href]").each((_, element) => {
+        const href = $(element).attr("href");
+        if (!href) return;
+        const target = resolveSiteLink(href, next.url, start);
+        if (!target) return;
+        const pdf = directPdfUrl(target);
+        if (pdf) {
+          const names = [comparableName(fileLabel(target)), comparableName($(element).text())].filter((name) => name.length > 0);
+          if (names.length > 0) found.push({ url: pdf, names });
+          return;
+        }
+        if (next.depth === 0 && isPageLink(target)) follow.push({ url: target, priority: pagePriority(target, $(element).text()) });
+      });
+      if (next.depth === 0) {
+        const seenFollow = new Set<string>();
+        for (const item of follow) {
+          const key = `${item.url.origin}${item.url.pathname}`;
+          if (seenFollow.has(key) || seenPages.has(key)) continue;
+          seenFollow.add(key);
+          queue.push({ url: item.url, depth: 1, priority: item.priority });
+        }
+      }
+    }
+  }
+  return found;
+}
+
+function websiteUrl(value: string): URL | undefined {
+  const [website] = usablePdfWebsites(value);
+  if (!website) return undefined;
+  try {
+    return new URL(website);
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveSiteLink(href: string, page: URL, site: URL): URL | undefined {
+  const trimmed = href.trim();
+  if (!trimmed || /^(?:mailto|javascript|data):/i.test(trimmed)) return undefined;
+  let target: URL;
+  try {
+    target = new URL(trimmed, page);
+  } catch {
+    return undefined;
+  }
+  if ((target.protocol !== "http:" && target.protocol !== "https:") || target.username || target.password) return undefined;
+  target.hash = "";
+  if (!onWebsite(site, target)) return undefined;
+  return target;
+}
+
+function onWebsite(site: URL, target: URL): boolean {
+  const allowed = hostKey(site.hostname);
+  const host = hostKey(target.hostname);
+  return Boolean(allowed) && (host === allowed || host.endsWith(`.${allowed}`));
+}
+
+function hostKey(hostname: string): string {
+  return hostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+}
+
+function directPdfUrl(url: URL): string | undefined {
+  const https = new URL(url.href);
+  if (https.protocol === "http:") https.protocol = "https:";
+  return isDirectPdfUrl(https.href) ? https.href : undefined;
+}
+
+function fileLabel(url: URL): string {
+  const last = url.pathname.split("/").pop() ?? "";
+  let decoded = last;
+  try {
+    decoded = decodeURIComponent(last);
+  } catch {
+    decoded = last;
+  }
+  return decoded.replace(/\.pdf$/i, "");
+}
+
+function comparableName(value: string): string {
+  return normalizedTitle(value).replace(/\bpdf\b/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function isPageLink(url: URL): boolean {
+  if (isDirectPdfUrl(url.href) || directPdfUrl(url)) return false;
+  return !/\.(?:png|jpe?g|gif|svg|webp|zip|css|js|xml|json|mp[34]|wav)$/i.test(url.pathname);
+}
+
+function pagePriority(url: URL, text: string): number {
+  const haystack = `${url.pathname} ${text}`.toLowerCase();
+  if (/publication|paper|preprint|\bpdf\b|download/.test(haystack)) return 0;
+  if (/blog|writing|\bcv\b|vita|research/.test(haystack)) return 1;
+  return 2;
+}
+
+async function readWebsiteHtml(url: URL, fetcher: typeof fetch): Promise<string | undefined> {
+  try {
+    const response = await fetchUpstream(url, fetcher, "Website", "text/html", websiteTimeoutMs);
+    const type = response.headers.get("content-type") ?? "";
+    if (type && !/html|xml|text\/plain/i.test(type)) return undefined;
+    const html = await response.text();
+    return html.length > 1_000_000 ? html.slice(0, 1_000_000) : html;
+  } catch {
+    return undefined;
+  }
+}
+
+const arxivBatchSize = 8;
+const arxivPauseMs = 3_000;
+
+async function findArxivPdfs(works: PdfLookupWork[], fetcher: typeof fetch): Promise<PdfCandidate[]> {
+  const pending = works.filter((work) => normalizedTitle(work.title) && surnames(work.authors ?? []).size > 0);
+  const found: PdfCandidate[] = [];
+  for (let index = 0; index < pending.length; index += arxivBatchSize) {
+    if (index > 0) await new Promise((resolve) => setTimeout(resolve, arxivPauseMs));
+    const batch = pending.slice(index, index + arxivBatchSize);
+    const entries = await searchArxiv(batch.map((work) => work.title), fetcher);
+    for (const work of batch) {
+      const match = entries.find((entry) => samePaper(work, entry));
+      if (match) found.push({ key: work.key, url: match.pdf });
+    }
+  }
+  return found;
+}
+
+type ArxivHit = { title: string; authors: string[]; pdf: string };
+
+async function searchArxiv(titles: string[], fetcher: typeof fetch): Promise<ArxivHit[]> {
+  const phrases = titles.map((title) => title.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+  if (!phrases.length) return [];
+  const url = new URL("https://export.arxiv.org/api/query");
+  url.searchParams.set("search_query", phrases.map((title) => `ti:"${title}"`).join(" OR "));
+  url.searchParams.set("start", "0");
+  url.searchParams.set("max_results", String(Math.min(50, phrases.length * 3)));
+  const response = await fetchUpstream(url, fetcher, "arXiv", "application/atom+xml");
+  const $ = load(await response.text(), { xmlMode: true });
+  const hits: ArxivHit[] = [];
+  $("entry").each((_, element) => {
+    const entry = $(element);
+    const pdf = arxivPdfUrl(entry.children("link").filter((_, link) => {
+      const item = $(link);
+      return item.attr("title") === "pdf" || item.attr("type") === "application/pdf";
+    }).first().attr("href"));
+    const title = entry.children("title").text();
+    if (!pdf || !normalizedTitle(title)) return;
+    hits.push({
+      title,
+      authors: entry.children("author").map((_, author) => $(author).children("name").text()).get(),
+      pdf
+    });
+  });
+  return hits;
+}
+
+function arxivPdfUrl(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const upgraded = value.trim().replace(/^http:\/\/((?:export\.)?arxiv\.org)\//i, "https://$1/");
+  return isDirectPdfUrl(upgraded) ? upgraded : undefined;
+}
+
+function samePaper(work: PdfLookupWork, entry: ArxivHit): boolean {
+  if (normalizedTitle(work.title) !== normalizedTitle(entry.title)) return false;
+  const left = surnames(work.authors ?? []);
+  const right = surnames(entry.authors);
+  if (left.size === 0 || left.size !== right.size) return false;
+  for (const name of left) if (!right.has(name)) return false;
+  return true;
+}
+
+function surnames(names: readonly string[]): Set<string> {
+  const result = new Set<string>();
+  for (const name of names) {
+    const normalized = name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z\s,]/g, " ").replace(/\s+/g, " ").trim();
+    if (!normalized) continue;
+    const comma = normalized.indexOf(",");
+    const surname = (comma >= 0 ? normalized.slice(0, comma) : normalized.split(" ").at(-1) ?? "").trim();
+    if (surname) result.add(surname);
+  }
+  return result;
 }
 
 async function rememberOpenAlexPdfs(
@@ -306,18 +559,19 @@ async function rememberOpenAlexPdfs(
   fetcher: typeof fetch,
   remember: (title: string, doi: string | undefined, url: string | undefined) => void
 ): Promise<void> {
-  let cursor = "*";
-  for (let page = 0; page < 5 && cursor; page += 1) {
+  for (let page = 1; page <= 5; page += 1) {
     const url = new URL("https://api.openalex.org/works");
     url.searchParams.set("filter", `authorships.author.orcid:https://orcid.org/${orcid}`);
     url.searchParams.set("per-page", "200");
-    url.searchParams.set("cursor", cursor);
+    url.searchParams.set("page", String(page));
     url.searchParams.set("mailto", "research-atlas@example.com");
-    const response = await fetchUpstream(url, fetcher, "OpenAlex", "application/json");
-    const body = await response.json() as {
-      results?: unknown;
-      meta?: { next_cursor?: string | null };
-    };
+    let response: Response;
+    try {
+      response = await fetchUpstream(url, fetcher, "OpenAlex", "application/json");
+    } catch {
+      break;
+    }
+    const body = await response.json() as { results?: unknown };
     if (!Array.isArray(body.results)) return;
     for (const item of body.results) {
       if (!item || typeof item !== "object") continue;
@@ -336,7 +590,6 @@ async function rememberOpenAlexPdfs(
         pdf
       );
     }
-    cursor = body.meta?.next_cursor ?? "";
     if (body.results.length < 200) break;
   }
 }
@@ -424,10 +677,47 @@ function isPresent(value: string): boolean {
 function isDirectPdfUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    return /\.pdf$/i.test(url.pathname) || url.searchParams.get("format")?.toLowerCase() === "pdf";
+    if (url.protocol !== "https:" || url.username || url.password) return false;
+    if (/\.pdf$/i.test(url.pathname) || url.searchParams.get("format")?.toLowerCase() === "pdf") return true;
+    const host = url.hostname.toLowerCase();
+    return (host === "arxiv.org" || host === "export.arxiv.org") && /^\/pdf\/[^/]+$/i.test(url.pathname);
   } catch {
     return false;
   }
+}
+
+const maxPdfBytes = 25 * 1024 * 1024;
+
+export async function fetchPublicationPdf(value: string, fetcher: typeof fetch = fetch): Promise<Uint8Array> {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ImportError("PDF link is invalid", 400);
+  }
+  if (url.protocol !== "https:" || url.username || url.password) {
+    throw new ImportError("PDF link must be a public HTTPS URL", 400);
+  }
+  const response = await fetchUpstream(url, fetcher, "PDF host", "application/pdf");
+  let finalUrl: URL;
+  try {
+    finalUrl = new URL(response.url || url);
+  } catch {
+    throw new ImportError("PDF link is invalid", 400);
+  }
+  if (finalUrl.protocol !== "https:" || finalUrl.username || finalUrl.password) {
+    throw new ImportError("PDF link must be a public HTTPS URL", 400);
+  }
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxPdfBytes) {
+    throw new ImportError("PDF is larger than 25 MB", 413);
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const header = new TextDecoder().decode(bytes.subarray(0, 1024));
+  if (bytes.byteLength > maxPdfBytes || !header.includes("%PDF-")) {
+    throw new ImportError("The link did not return a PDF", 400);
+  }
+  return bytes;
 }
 
 function isScholarBlockPage($: CheerioAPI, html: string): boolean {
@@ -460,7 +750,8 @@ async function fetchUpstream(
   url: URL,
   fetcher: typeof fetch,
   source: string,
-  accept: string
+  accept: string,
+  timeoutMs = 20_000
 ): Promise<Response> {
   let response: Response;
   try {
@@ -470,7 +761,7 @@ async function fetchUpstream(
         "user-agent": "ResearchVisualization/0.1 (+profile import)"
       },
       redirect: "follow",
-      signal: AbortSignal.timeout(20_000)
+      signal: AbortSignal.timeout(timeoutMs)
     });
   } catch (error) {
     const detail = error instanceof Error && error.name === "TimeoutError"

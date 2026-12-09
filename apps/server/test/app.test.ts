@@ -267,6 +267,24 @@ describe("server API", () => {
     await request(reader).post("/api/imports/publication-map").set(EDIT_HEADER, "1").expect(403);
   });
 
+  it("fetches an open PDF for the import page to store locally", async () => {
+    const pdf = Buffer.from("%PDF-1.4\ntrailer\n%%EOF");
+    const fetcher: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === "https://example.org/paper.pdf") {
+        return new Response(pdf, { status: 200, headers: { "content-type": "application/pdf", "content-length": String(pdf.length) } });
+      }
+      return new Response("missing", { status: 404 });
+    };
+    const app = await createApp({ workspaceFile, fetcher });
+    const saved = await request(app).post("/api/imports/pdf").set(EDIT_HEADER, "1")
+      .send({ url: "https://example.org/paper.pdf" }).expect(200);
+    expect(saved.headers["content-type"]).toMatch(/application\/pdf/);
+    expect(Buffer.isBuffer(saved.body) ? saved.body.subarray(0, 5).toString() : String(saved.body).slice(0, 5)).toBe("%PDF-");
+    await request(app).post("/api/imports/pdf").set(EDIT_HEADER, "1").send({ url: "http://example.org/paper.pdf" }).expect(400);
+    await request(app).post("/api/imports/pdf").send({ url: "https://example.org/paper.pdf" }).expect(403);
+  });
+
   it("exposes a public health check and serves the built frontend", async () => {
     const publicDir = dataDir;
     await writeFile(path.join(publicDir, "index.html"), "<!doctype html><title>Research Atlas</title>");
