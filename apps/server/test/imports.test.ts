@@ -197,6 +197,42 @@ describe("incremental merge", () => {
     ]);
   });
 
+  it("follows a DOI repository record only for the matching title", async () => {
+    const pdf = "https://archive.example/bitstreams/41e605d0-4ecd-417a-a2e6-a89bc9e939bc/download";
+    const fetcher: typeof fetch = async input => {
+      if (String(input).includes("api.openalex.org")) return Response.json({ results: [
+        { doi: "10.1000/book_1", locations: [{ landing_page_url: "http://hdl.handle.net/123/1" }] },
+        { doi: "10.1000/book_2", locations: [{ landing_page_url: "http://hdl.handle.net/123/2" }] }
+      ] });
+      const response = new Response('<title>First paper</title><meta name="citation_pdf_url" content="' + pdf + '">');
+      Object.defineProperty(response, "url", { value: "https://archive.example/record" });
+      return response;
+    };
+    expect(await findPdfCandidates({ orcid: "", scholarUrl: "" }, [
+      { key: "a", title: "First paper", doi: "10.1000/book\\_1" },
+      { key: "b", title: "Another paper", doi: "10.1000/book\\_2" }
+    ], fetcher)).toEqual([{ key: "a", url: pdf }]);
+  });
+
+  it("checks a saved WordPress media library and ignores off-site files", async () => {
+    const fetcher: typeof fetch = async input => String(input).includes("/wp-json/")
+      ? Response.json([
+        { source_url: "https://elsewhere.example/Study.pdf" },
+        { source_url: "https://site.example/short.pdf", caption: { rendered: "<p>Study</p>" } }
+      ]) : new Response('<img src="/wp-content/logo.png">');
+    expect(await findPdfCandidates({ orcid: "", scholarUrl: "", websites: ["https://site.example/"] },
+      [{ key: "a", title: "Study" }], fetcher)).toEqual([{ key: "a", url: "https://site.example/short.pdf" }]);
+  });
+
+  it("reports an arXiv timeout separately from a search with no matches", async () => {
+    const warnings: string[] = [];
+    const result = await findPdfCandidates({ orcid: "", scholarUrl: "" }, [
+      { key: "missing", title: "Missing paper", authors: ["Ada Lovelace"] }
+    ], async () => { throw new DOMException("Timeout", "TimeoutError"); }, warnings);
+    expect(result).toEqual([]);
+    expect(warnings[0]).toContain("arXiv timed out");
+  });
+
   it("uses an arXiv version with the same title and authors when no direct PDF exists", async () => {
     const atom = `<?xml version="1.0" encoding="UTF-8"?>
       <feed xmlns="http://www.w3.org/2005/Atom">
@@ -275,6 +311,16 @@ describe("incremental merge", () => {
       { key: "subdomain", url: "https://cdn.example.com/papers/cross-platform-evaluation.pdf" },
       { key: "arxiv-only", url: "https://arxiv.org/pdf/1111.11111" }
     ]);
+  });
+
+  it("checks alternate repository locations by DOI without a profile", async () => {
+    const pdfs = await findPdfCandidates({ orcid: "", scholarUrl: "" }, [
+      { key: "paper", title: "Paper", doi: "10.1000/EXAMPLE" }
+    ], async () => Response.json({ results: [{
+      doi: "https://doi.org/10.1000/example",
+      locations: [{ pdf_url: null }, { pdf_url: "https://example.org/archive.pdf" }]
+    }] }));
+    expect(pdfs).toEqual([{ key: "paper", url: "https://example.org/archive.pdf" }]);
   });
 
   it("downloads a public PDF and rejects a link that is not a PDF", async () => {

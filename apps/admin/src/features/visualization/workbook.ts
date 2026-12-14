@@ -10,7 +10,7 @@ const instructionRows: ReadonlyArray<readonly [string, string]> = [
   ["Add a publication", "On Publications, add a row with a unique bibtex_key, title, authors, year, and publication_type. Separate authors with \" and \". Add the same entry to publications.bib. If that file is newer than this workbook, Data import rebuilds the publication rows from it."],
   ["Remove a publication", "Delete the row on Publications and delete the same entry from publications.bib. If the .bib file still contains the key and is newer than this workbook, the row returns the next time the folder is read."],
   ["Change the publication tag", "Set publication_type to book, journal, conference, workshop, demo, or other. book, journal, and conference are shown under those names. workshop, demo, and other are shown as Minor. A conference paper with page_count of 4 or less is also shown as Minor. page_count is the number of pages; leave it blank when it is unknown."],
-  ["Add a PDF and link it", "Save the PDF in this folder and put its path, relative to this workbook, in pdf_path. For example, pdfs/paper.pdf. Save, then click Refresh folder. When pdf_path is empty, a file named pdfs/<bibtex_key>.pdf or <bibtex_key>.pdf is linked when the key uses only letters, numbers, dots, underscores, and hyphens. Recover missing PDFs downloads an open PDF into pdfs/ and links it. It uses a direct PDF address from the bibliography, then the ORCID or Google Scholar profile. If those have no PDF, it checks each address in websites for a PDF with the same name, then searches arXiv for the same title and authors."],
+  ["Add a PDF and link it", "Save the PDF in this folder and put its path, relative to this workbook, in pdf_path. For example, pdfs/paper.pdf. Save, then click Refresh folder. When pdf_path is empty, a file named pdfs/<bibtex_key>.pdf or <bibtex_key>.pdf is linked when the key uses only letters, numbers, dots, underscores, and hyphens. Recover missing PDFs downloads an open PDF into pdfs/ and links it. It uses a direct PDF address from the bibliography, then the ORCID or Google Scholar profile. If those have no PDF, it checks saved websites and public WordPress media libraries, then searches arXiv for the same title and authors."],
   ["Profile", "Profile stores researcher, orcid, scholar_url, and websites. An ORCID looks like 0000-0000-0000-0000. scholar_url is a https://scholar.google.com/citations?user=... address. websites lists personal pages or blogs, one http or https address per line, up to 5. Data import uses the ORCID, Google Scholar profile, and those websites to search for PDFs."],
   ["Sheets the app maintains", "Citation links uses citing_key and cited_key. PDF analysis stores cached text for incremental citation analysis. Leave those sheets for Data import."]
 ];
@@ -248,6 +248,7 @@ export async function updatePublicationWorkbook(file: File | undefined, research
   | { action: "researcher"; name: string; orcid: string; scholarUrl: string; websites: string }
   | { action: "clear-bibliography" | "clear-pdfs" | "clear-citations" | "discover-pdfs" }
   | { action: "link-pdf"; key: string; path: string }
+  | { action: "link-pdfs"; paths: ReadonlyMap<string, string> }
 ): Promise<File> {
   const workbook = await loadWorkbook(file);
   function getSheet(name: string, columns: string[]) {
@@ -279,7 +280,8 @@ export async function updatePublicationWorkbook(file: File | undefined, research
   }
   if (edit.action === "discover-pdfs") setField("pdf_links_cleared", "");
   if (edit.action === "clear-bibliography") publications.spliceRows(2, publications.rowCount);
-  if (edit.action === "clear-pdfs" || edit.action === "link-pdf") {
+  if (edit.action === "clear-pdfs" || edit.action === "link-pdf" || edit.action === "link-pdfs") {
+    const paths = edit.action === "link-pdfs" ? edit.paths : edit.action === "link-pdf" ? new Map([[edit.key, edit.path]]) : undefined;
     let keyColumn = 0;
     let pdfColumn = 0;
     publications.getRow(1).eachCell((cell, index) => {
@@ -293,8 +295,9 @@ export async function updatePublicationWorkbook(file: File | undefined, research
     publications.eachRow((row, index) => {
       if (index === 1) return;
       if (edit.action === "clear-pdfs") row.getCell(pdfColumn).value = null;
-      else if (edit.action === "link-pdf" && keyColumn && row.getCell(keyColumn).text === edit.key) {
-        row.getCell(pdfColumn).value = edit.path;
+      else if (paths && keyColumn) {
+        const path = paths.get(row.getCell(keyColumn).text);
+        if (path) row.getCell(pdfColumn).value = path;
       }
     });
     if (edit.action === "clear-pdfs") setField("pdf_links_cleared", "yes");

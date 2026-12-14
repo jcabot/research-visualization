@@ -8,6 +8,7 @@ import { FolderPicker } from "../features/visualization/FolderPicker";
 import { downloadSourceFile } from "../features/visualization/folder";
 import { findWorkbook, workbookFilename, type WorkbookSource } from "../features/visualization/workbook";
 import { WorkspaceVisualizer } from "../features/visualization/WorkspaceVisualizer";
+import { MapExportDialog } from "../features/visualization/MapExportDialog";
 
 type LoadResult = { source: WorkbookSource; data: VisualizationData } | { source: WorkbookSource; error: string };
 
@@ -55,6 +56,7 @@ export function VisualizationWorkspace({ importEnabled, source, researcher, onOp
           }} />
         {source && current && "data" in current && <button type="button" className="secondary-action"
           onClick={() => downloadSourceFile(source.file.name, source.file)}>Download workbook</button>}
+        {current && "data" in current && current.data.publications.length > 0 && <MapExportDialog data={current.data} />}
       </div>
       {pickerError && <div className="workspace-state" role="alert"><AlertTriangle /> {pickerError}</div>}
       {!source ? (

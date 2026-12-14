@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 
 import { load } from "cheerio";
@@ -265,7 +266,8 @@ export type PdfCandidate = { key: string; url: string };
 export async function findPdfCandidates(
   profile: { orcid: string; scholarUrl: string; websites?: string[] },
   works: PdfLookupWork[],
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  warnings: string[] = []
 ): Promise<PdfCandidate[]> {
   const byDoi = new Map<string, string>();
   const byTitle = new Map<string, string>();
@@ -283,7 +285,7 @@ export async function findPdfCandidates(
         remember(publication.title, publication.doi, publication.sources.pdf);
       }
     } catch {
-      // A blocked Scholar profile still leaves ORCID matches available.
+      warnings.push("The Google Scholar search failed.");
     }
   }
   const orcid = profile.orcid.trim().replace(/^https?:\/\/(?:www\.)?orcid\.org\//i, "");
@@ -291,10 +293,52 @@ export async function findPdfCandidates(
     try {
       await rememberOpenAlexPdfs(orcid.toUpperCase(), fetcher, remember);
     } catch {
-      // Open-access lookup is optional when the ORCID service is unavailable.
+      warnings.push("OpenAlex could not complete the ORCID search.");
     }
   }
 
+  const handles = new Map<string, string>();
+  const dois = [...new Set(works.map(work => normalizeDoi(work.doi?.replace(/\\/g, "")))
+    .filter((doi): doi is string => !!doi && /^10\.\d+\/[^,|\s]+$/.test(doi) && !byDoi.has(doi)))];
+  for (let i = 0; i < dois.length; i += 25) {
+    const url = new URL("https://api.openalex.org/works");
+    url.searchParams.set("filter", "doi:" + dois.slice(i, i + 25).join("|"));
+    url.searchParams.set("select", "doi,locations");
+    try {
+      const response = await fetchUpstream(url, fetcher, "OpenAlex", "application/json");
+      const data = await response.json() as { results: { doi: string; locations: { pdf_url?: string; landing_page_url?: string }[] }[] };
+      for (const work of data.results) {
+        const doi = normalizeDoi(work.doi);
+        if (!doi || !dois.includes(doi)) continue;
+        for (const location of work.locations ?? []) {
+          remember("", doi, location.pdf_url);
+          const handle = location.landing_page_url?.match(/^https?:\/\/hdl\.handle\.net\/(\d+\/\d+)$/i);
+          if (handle && !handles.has(doi)) handles.set(doi, handle[1]);
+        }
+      }
+    } catch {
+      warnings.push("OpenAlex could not complete the DOI search.");
+      break;
+    }
+  }
+  const pendingHandles = [...handles].filter(([doi]) => !byDoi.has(doi) || byDoi.get(doi)?.startsWith("https://link.springer.com/")).slice(0, 20);
+  for (let i = 0; i < pendingHandles.length; i += 4) {
+    await Promise.all(pendingHandles.slice(i, i + 4).map(async ([doi, handle]) => {
+      try {
+        const response = await fetchUpstream(new URL("https://hdl.handle.net/" + handle), fetcher, "Repository", "text/html", 10000);
+        const $ = load(await response.text());
+        const page = new URL(response.url);
+        const href = $('meta[name="citation_pdf_url"]').attr("content");
+        const title = $('meta[name="citation_title"]').attr("content") ?? $("title").text();
+        const matches = works.some(work => normalizeDoi(work.doi?.replace(/\\/g, "")) === doi
+          && normalizedTitle(work.title) === normalizedTitle(title));
+        const pdf = href && matches ? resolveSiteLink(href, page, page)?.href : undefined;
+        if (pdf && isDirectPdfUrl(pdf)) byDoi.set(doi, pdf);
+      } catch {
+        // A repository landing page is optional. Continue with the remaining sources.
+      }
+    }));
+  }
   const found = new Map<string, string>();
   for (const work of works) {
     const url = byDoi.get(normalizeDoi(work.doi?.replace(/\\/g, "")) ?? "") ?? byTitle.get(normalizedTitle(work.title));
@@ -308,15 +352,17 @@ export async function findPdfCandidates(
         if (!found.has(candidate.key)) found.set(candidate.key, candidate.url);
       }
     } catch {
-      // A personal site is optional when it cannot be read.
+      warnings.push("The website search failed.");
     }
     missing = missing.filter((work) => !found.has(work.key));
   }
   if (missing.length) {
     try {
       for (const candidate of await findArxivPdfs(missing, fetcher)) found.set(candidate.key, candidate.url);
-    } catch {
-      // A title search is optional when arXiv is unavailable.
+    } catch (error) {
+      const reason = error instanceof ImportError ? error.message : "The arXiv search failed";
+      warnings.push(reason + ". Retry recovery later to check the remaining papers.");
+
     }
   }
   return works.flatMap((work) => {
@@ -341,14 +387,83 @@ function acceptedWebsites(values: readonly string[]): string[] {
 
 async function findWebsitePdfs(websites: readonly string[], works: PdfLookupWork[], fetcher: typeof fetch): Promise<PdfCandidate[]> {
   const links = await collectWebsitePdfLinks(websites, fetcher);
+  const candidates = new Map<string, { score: number; works: PdfLookupWork[] }>();
   const found: PdfCandidate[] = [];
   for (const work of works) {
     const title = comparableName(work.title);
     if (!title) continue;
     const match = links.find((link) => link.names.some((name) => name === title));
-    if (match) found.push({ key: work.key, url: match.url });
+    if (match) {
+      found.push({ key: work.key, url: match.url });
+      continue;
+    }
+    const words = title.split(" ").filter(word => word.length >= 4);
+    for (const link of links) {
+      const label = link.names.join(" ");
+      const hits = words.filter(word => label.includes(word.replace(/s$/, "")));
+      if (new Set(hits).size < 2) continue;
+      const group = candidates.get(link.url) ?? { score: 0, works: [] };
+      const score = new Set(hits).size / Math.max(1, new Set(label.split(" ")).size);
+      group.score = Math.max(group.score, score);
+      group.works.push(work);
+      candidates.set(link.url, group);
+    }
+  }
+  // Short filenames and captions suggest candidates, but are never proof of a match.
+  const ranked = [...candidates].sort((a, b) => b[1].score - a[1].score);
+  for (const [url, { works: group }] of ranked.slice(0, 12)) {
+    if (group.every(work => found.some(item => item.key === work.key))) continue;
+    try {
+      const text = await firstPageText(await fetchPublicationPdf(url, fetcher));
+      const header = normalizedTitle(text).replace(/ /g, "");
+      for (const work of group) {
+        const title = normalizedTitle(work.title).replace(/ /g, "");
+        const offset = header.indexOf(title);
+        if (title.length < 15 || offset < 0 || offset > 180) continue;
+        const authors = surnames(work.authors ?? []);
+        if (authors.size && ![...authors].some(name => header.includes(name.replace(/ /g, "")))) continue;
+        if (!found.some(item => item.key === work.key)) found.push({ key: work.key, url });
+      }
+    } catch {
+      // Ignore unreadable documents without losing other verified matches.
+    }
   }
   return found;
+}
+
+export function firstPageText(bytes: Uint8Array, signal?: AbortSignal): Promise<string> {
+  const python = process.env.PUBLICATION_MAP_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
+  const script = "import sys,io,pypdf; print(pypdf.PdfReader(io.BytesIO(sys.stdin.buffer.read())).pages[0].extract_text()[:1500])";
+  return new Promise((resolve, reject) => {
+    const child = execFile(python, ["-X", "utf8", "-c", script], { timeout: 8000, windowsHide: true, signal },
+      (error, stdout) => error ? reject(error) : resolve(stdout));
+    child.stdin?.on("error", reject);
+    child.stdin?.end(bytes);
+  });
+}
+
+async function wordpressPdfs(site: URL, fetcher: typeof fetch): Promise<SitePdfLink[]> {
+  const links: SitePdfLink[] = [];
+  for (let page = 1; page <= 5; page++) {
+    const url = new URL("/wp-json/wp/v2/media", site);
+    url.search = new URLSearchParams({ mime_type: "application/pdf", per_page: "100", page: String(page),
+      _fields: "source_url,title,caption" }).toString();
+    try {
+      const response = await fetchUpstream(url, fetcher, "Media library", "application/json", websiteTimeoutMs);
+      const items = await response.json() as { source_url: string; title?: { rendered: string }; caption?: { rendered: string } }[];
+      for (const item of items) {
+        const target = resolveSiteLink(item.source_url, site, site);
+        const pdf = target && directPdfUrl(target);
+        if (!target || !pdf) continue;
+        const labels = [fileLabel(target), item.title?.rendered, item.caption?.rendered];
+        links.push({ url: pdf, names: labels.map(label => comparableName(load(label ?? "").text())).filter(Boolean) });
+      }
+      if (page >= Number(response.headers.get("x-wp-totalpages") ?? 1)) break;
+    } catch {
+      break;
+    }
+  }
+  return links;
 }
 
 type SitePdfLink = { url: string; names: string[] };
@@ -372,6 +487,9 @@ async function collectWebsitePdfLinks(websites: readonly string[], fetcher: type
       const html = await readWebsiteHtml(next.url, fetcher);
       if (!html) continue;
       const $ = load(html);
+      if (next.depth === 0 && /wp-content\/|wp-json\//i.test(html)) {
+        found.push(...await wordpressPdfs(start, fetcher));
+      }
       const follow: { url: URL; priority: number }[] = [];
       $("a[href]").each((_, element) => {
         const href = $(element).attr("href");
@@ -565,12 +683,7 @@ async function rememberOpenAlexPdfs(
     url.searchParams.set("per-page", "200");
     url.searchParams.set("page", String(page));
     url.searchParams.set("mailto", "research-atlas@example.com");
-    let response: Response;
-    try {
-      response = await fetchUpstream(url, fetcher, "OpenAlex", "application/json");
-    } catch {
-      break;
-    }
+    const response = await fetchUpstream(url, fetcher, "OpenAlex", "application/json");
     const body = await response.json() as { results?: unknown };
     if (!Array.isArray(body.results)) return;
     for (const item of body.results) {
@@ -679,6 +792,7 @@ function isDirectPdfUrl(value: string): boolean {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.username || url.password) return false;
     if (/\.pdf$/i.test(url.pathname) || url.searchParams.get("format")?.toLowerCase() === "pdf") return true;
+    if (/\/bitstreams\/[a-f0-9-]{36}\/(download|content)$/i.test(url.pathname)) return true;
     const host = url.hostname.toLowerCase();
     return (host === "arxiv.org" || host === "export.arxiv.org") && /^\/pdf\/[^/]+$/i.test(url.pathname);
   } catch {

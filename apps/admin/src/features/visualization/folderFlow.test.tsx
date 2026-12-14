@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createEmptyWorkspace, visualizationDataSchema } from "@research-vis/schema";
 import { expect, it, vi } from "vitest";
 import { App } from "../../App";
-import { createPublicationWorkbook } from "./workbook";
+import { createPublicationWorkbook, inspectPublicationWorkbook } from "./workbook";
 
 function writableFolder(name: string, files: Map<string, File>) {
   const directory = (prefix: string): unknown => ({
@@ -65,7 +65,7 @@ it("starts with an Excel-only visualizer and opens the analyzed workbook from Da
     const openWorkbookPicker = vi.spyOn(workbookInput, "click");
     await act(async () => { button("Open data source").click(); });
     expect(openWorkbookPicker).toHaveBeenCalledOnce();
-    expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual(["/api/health", "/api/workspace"]);
+    expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual(["/api/health"]);
     await act(async () => {
       [...container.querySelectorAll<HTMLAnchorElement>('a[href="/import"]')].at(-1)!.click();
     });
@@ -78,9 +78,23 @@ it("starts with an Excel-only visualizer and opens the analyzed workbook from Da
       expect(container.querySelector('[role="alert"]')?.textContent).toBeUndefined();
       expect(container.textContent).toContain("ORCID (optional)");
       expect(container.textContent).toContain("Google Scholar profile (optional)");
-      expect(container.textContent).toContain("Saved 1 publications in Ada Lovelace.xlsx.");
+      expect(container.textContent).toContain("Saved 1 publications in Researcher.xlsx.");
       expect(button("Open workbook in visualization")).toBeDefined();
     }, { timeout: 20_000 });
+    const input = container.querySelector<HTMLInputElement>("form input")!;
+    expect(input.value).toBe("");
+    expect(button("Clear folder selection")).toBeUndefined();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Ada Lovelace");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { button("Save researcher").click(); });
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(container.textContent).toContain("Saved researcher to Ada Lovelace.xlsx.");
+    }, { timeout: 5000 });
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain("/api/workspace/profile");
+    expect(files.has("Researcher.xlsx")).toBe(false);
     expect(files.has("Ada Lovelace.xlsx")).toBe(true);
     expect(container.textContent).not.toContain("Download");
     await act(async () => { button("Open workbook in visualization").click(); });
@@ -140,6 +154,26 @@ it("rejects multiple workbooks and resumes the researcher and citation links whe
       expect(container.textContent).toContain("Read from the selected workbook");
       expect(container.textContent).toContain("Existing citation links");
     }, { timeout: 15_000 });
+    const picker = container.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
+    const original = new File(["%PDF-1.7"], "untitled.pdf", { type: "application/pdf" });
+    Object.defineProperty(picker, "files", { value: [original] });
+    vi.stubGlobal("fetch", async () => Response.json({ text: "" }));
+    await act(async () => { picker.dispatchEvent(new Event("change", { bubbles: true })); });
+    const select = container.querySelector<HTMLSelectElement>(".local-review select")!;
+    expect(select.value).toBe("");
+    await act(async () => {
+      select.value = select.options[1].value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => { button("Copy and link (1)").click(); });
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(container.textContent).toContain("Copied and linked 1 PDFs");
+    }, { timeout: 10000 });
+    const saved = await inspectPublicationWorkbook(files.get(workbook.name)!);
+    expect([...saved.pdfPaths.values()]).toEqual(["pdfs/1950 - First paper.pdf"]);
+    expect(files.has("pdfs/1950 - First paper.pdf")).toBe(true);
+    expect(original.name).toBe("untitled.pdf");
     const clear = [...container.querySelectorAll("button")].find(({ textContent }) => textContent === "Clear citation analysis")!;
     await act(async () => { clear.click(); });
     await vi.waitFor(async () => {

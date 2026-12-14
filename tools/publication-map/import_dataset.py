@@ -143,7 +143,7 @@ def integer(value, label, minimum):
 def normalize_doi(value):
     if not value:
         return ""
-    match = DOI.search(str(value))
+    match = DOI.search(str(value).replace(r"\_", "_"))
     if not match:
         return ""
     result = match.group(0).rstrip(".,;:")
@@ -213,7 +213,10 @@ def read_records(root, sheet, entries, source_bib=False, discover_pdfs=True):
         citations = integer(values.get("total_citations"), f"{label} total_citations", 0)
         raw_keywords = display(values.get("keywords") or entry.get("keywords"))
         keywords = [term.strip() for term in re.split(r"[,;]", raw_keywords) if term.strip()]
-        doi = normalize_doi(values.get("doi") if source_bib and values.get("doi") else entry.get("doi"))
+        bib_doi = normalize_doi(entry.get("doi"))
+        doi = normalize_doi(values.get("doi")) if source_bib else ""
+        if not doi or (bib_doi.startswith(doi + "_") and bib_doi[len(doi) + 1:].isdigit()):
+            doi = bib_doi
         records[key] = Record({
             "id": identifier,
             "bibtex_key": key,

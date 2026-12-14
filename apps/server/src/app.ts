@@ -6,6 +6,7 @@ import type { Publication, ResearcherProfile } from "@research-vis/schema";
 import { z } from "zod";
 
 import {
+  firstPageText,
   fetchPublicationPdf,
   fetchScholarPublications,
   fetchScholarCitations,
@@ -264,6 +265,22 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
     } catch (error) { next(error); }
   });
 
+  app.post("/api/imports/pdf-first-page", upload.single("pdf"), async (request, response) => {
+    const bytes = request.file?.buffer;
+    if (!bytes?.subarray(0, 1024).includes("%PDF-")) {
+      response.status(400).json({ error: "Select a valid PDF." });
+      return;
+    }
+    const controller = new AbortController();
+    response.once("close", () => controller.abort());
+    try {
+      const text = await firstPageText(bytes, controller.signal);
+      response.json({ text });
+    } catch {
+      if (!controller.signal.aborted) response.status(422).json({ error: "Could not read the first page. Choose a paper manually." });
+    }
+  });
+
   app.post("/api/imports/pdf", async (request, response, next) => {
     try {
       const body = z.object({ url: z.string().trim().min(1).max(2_000) }).strict().parse(request.body);
@@ -278,12 +295,13 @@ export async function createApp(options: AppOptions = {}): Promise<express.Expre
     try {
       const body = pdfCandidateRequestSchema.parse(request.body);
       validateProfileUpdate({ orcid: body.orcid, scholarUrl: body.scholarUrl });
+      const warnings: string[] = [];
       const pdfs = await findPdfCandidates({
         orcid: body.orcid ?? "",
         scholarUrl: body.scholarUrl ?? "",
         websites: body.websites ?? []
-      }, body.works, fetcher);
-      response.json({ pdfs });
+      }, body.works, fetcher, warnings);
+      response.json({ pdfs, warnings });
     } catch (error) {
       next(error);
     }

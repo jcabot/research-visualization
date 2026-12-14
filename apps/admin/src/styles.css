@@ -166,6 +166,11 @@ textarea {
   padding: 42px 28px;
 }
 
+.hero h1 {
+  line-height: 1.1;
+  margin-bottom: 12px;
+}
+
 .hero {
   display: flex;
   justify-content: space-between;
@@ -556,6 +561,46 @@ code {
   padding-top: 16px;
 }
 
+.import-step :is(input, textarea)::placeholder {
+  color: #969ea0;
+  font-weight: 400;
+  opacity: 1;
+}
+
+.bibtex-publications.pdf-attachments li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(42%, 17rem);
+  overflow-wrap: anywhere;
+}
+
+.pdf-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.pdf-actions a {
+  margin-right: auto;
+  color: #126450;
+  text-decoration: underline;
+}
+
+.pdf-actions button {
+  width: 8rem;
+}
+
+.pdf-actions input[hidden] {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .bibtex-publications.pdf-attachments li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .bibtex-publications {
   list-style: none;
   padding: 0;
@@ -725,3 +770,41 @@ select {
     padding: 28px 18px;
   }
 }
+
+.import-step input[hidden] { display: none; }
+.local-review { margin: 18px 0; }
+.local-review small { display: block; color: var(--muted); }
+.local-review .bibtex-publications li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  overflow-wrap: anywhere;
+}
+.local-review select { width: 100%; padding: 8px; font: inherit; }
+.local-review .profile-actions { margin-top: 12px; }
+
+.map-export {
+  width: min(540px, calc(100vw - 28px));
+  max-height: 90dvh;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: clamp(18px, 4vw, 28px);
+  box-shadow: 0 24px 80px #10231e33;
+}
+.map-export::backdrop { background: #10231e77; }
+.map-export header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.map-export header button { border: 0; background: none; display: grid; padding: 6px; cursor: pointer; color: inherit; }
+.map-export h2 { font-size: 1.5rem; margin: 0; }
+.map-export section { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 18px; }
+.map-export h3 { font-size: 1.05rem; margin: 0 0 10px; }
+.map-export p, .map-export [role="status"] { font-size: .92rem; color: #485851; line-height: 1.45; margin: 6px 0 12px; }
+.map-export .form-error { color: var(--red); }
+.map-export label { display: flex; align-items: center; gap: 8px; font-size: .94rem; font-weight: 600; }
+.map-export input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var(--green); }
+.map-export input[type="url"], .map-export textarea {
+  display: block; width: 100%; padding: 10px; margin: 6px 0 0; border: 1px solid var(--line); border-radius: 7px;
+}
+.map-export textarea { resize: vertical; font: 13px/1.45 monospace; margin-bottom: 12px; }
+.map-export button:disabled { opacity: .55; cursor: default; }
+.map-export [role="status"]:not(:empty) { display: block; margin-bottom: 0; }

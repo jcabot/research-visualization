@@ -7,18 +7,16 @@ import type { InspectedFolder } from "./features/visualization/folder";
 import type { WorkbookSource } from "./features/visualization/workbook";
 import { PublicationMapImportPanel } from "./features/visualization/PublicationMapImportPanel";
 import { VisualizationWorkspace } from "./pages/VisualizationWorkspace";
-import { WorkspaceDataProvider, useWorkspaceData } from "./workspace/WorkspaceDataContext";
 
 export function App() {
-  return <BrowserRouter><WorkspaceDataProvider><WorkspaceRoutes /></WorkspaceDataProvider></BrowserRouter>;
+  return <BrowserRouter><WorkspaceRoutes /></BrowserRouter>;
 }
 
 function WorkspaceRoutes() {
   const [importEnabled, setImportEnabled] = useState<boolean | null>(null);
   const [importFolder, setImportFolder] = useState<InspectedFolder>();
   const [localSource, setLocalSource] = useState<WorkbookSource>();
-  const { workspace } = useWorkspaceData();
-  const researcher = workspace.profile.name;
+  const researcher = importFolder?.inspection?.researcher ?? "";
   const navigate = useNavigate();
 
   useEffect(() => {

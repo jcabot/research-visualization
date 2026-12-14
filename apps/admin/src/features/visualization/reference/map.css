@@ -39,6 +39,7 @@ input { border: 1px solid #9cb1aa; border-radius: 7px; padding: 0 10px; }
 .options fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
 .options legend { color: var(--muted); font-size: 12px; padding: 0; }
 .options .citation-range { flex: 1 1 175px; max-width: 260px; }
+.range-note { color: var(--muted); font-size: 12px; min-height: 26px; display: flex; align-items: center; }
 .range-row { display: flex; align-items: center; gap: 8px; min-height: 34px; }
 .range-row output { flex: 0 0 11ch; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .range-track { position: relative; height: 26px; flex: 1; min-width: 70px; cursor: pointer; }

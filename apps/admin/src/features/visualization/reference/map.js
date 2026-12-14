@@ -23,8 +23,11 @@ export function mountPublicationMap(root, publications, settings) {
   let eigenvectors;
   let clusterGroups = [];
   let clusterByPaper = new Map();
+  const hasTotals = publications.some(paper => paper.citations !== null);
+  const portfolioCount = paper => citing.get(paper.id).length;
+  const rank = paper => hasTotals ? paper.citations ?? -1 : portfolioCount(paper);
   function compareCitations(a, b) {
-    return (b.citations ?? -1) - (a.citations ?? -1) || b.year - a.year;
+    return rank(b) - rank(a) || b.year - a.year;
   }
   const mostCited = [...publications].sort(compareCitations);
   const enabledTypes = new Set(types.map(type => type.key));
@@ -42,9 +45,15 @@ export function mountPublicationMap(root, publications, settings) {
     return start + (year - firstYear) * (972 - start) / (lastYear - firstYear);
   }
   const maxCitations = mostCited[0].citations ?? 0;
-  const radius = paper => Math.sqrt(3.6 ** 2 + (19 ** 2 - 3.6 ** 2) * (paper.citations ?? 0) / (maxCitations || 1));
+  const maxPortfolio = Math.max(...publications.map(portfolioCount));
+  const maxRank = hasTotals ? maxCitations : maxPortfolio;
+  const radius = paper => Math.sqrt(3.6 ** 2 + (19 ** 2 - 3.6 ** 2) * Math.max(0, rank(paper)) / (maxRank || 1));
   const number = new Intl.NumberFormat("en");
-  const citationText = paper => paper.citations === null ? "Citations unavailable" : `${number.format(paper.citations)} citations`;
+  function citationText(paper) {
+    if (paper.citations !== null) return `${number.format(paper.citations)} ${paper.citations === 1 ? "citation" : "citations"}`;
+    const count = portfolioCount(paper);
+    return (hasTotals ? "Total not recorded · " : "") + `Cited by ${count} ${count === 1 ? "paper" : "papers"} here`;
+  }
   const graph = root.querySelector("#graph");
   const plot = root.querySelector("#plot");
   const clusterMethod = root.querySelector("#cluster-method");
@@ -69,7 +78,9 @@ export function mountPublicationMap(root, publications, settings) {
   clusterCountOutput.value = clusterCount.value;
   const layoutReset = root.querySelector("#reset-layout");
   const totalRange = setupRange("total", maxCitations);
-  const portfolioRange = setupRange("portfolio", Math.max(...Array.from(citing.values(), papers => papers.length)));
+  const portfolioRange = setupRange("portfolio", maxPortfolio);
+  root.querySelector("#size-help").textContent = maxRank === 0 ? "" : hasTotals
+    ? "Size reflects total citations. " : "Size reflects citing papers in this portfolio. ";
   const citationReset = root.querySelector("#clear-citation-filters");
   const incidentLinks = new Map(publications.map(paper => [paper.id, []]));
   for (const edge of citationLinks) {
@@ -866,6 +877,12 @@ export function mountPublicationMap(root, publications, settings) {
     const upper = root.querySelector(`#${key}-max`);
     const track = lower.parentElement;
     const output = root.querySelector(`#${key}-output`);
+    if (!maximum) {
+      const message = key === "portfolio" ? "No links in this portfolio"
+        : !hasTotals ? "No totals recorded in the workbook" : "All recorded totals are zero";
+      track.parentElement.hidden = true;
+      track.parentElement.after(html("p", "range-note", message));
+    }
     function show() {
       const low = lower.valueAsNumber;
       const high = upper.valueAsNumber;
@@ -1001,7 +1018,8 @@ export function mountPublicationMap(root, publications, settings) {
     sidebar.setAttribute("aria-label", selected === null ? "Publication search results" : "Publication card");
     if (selected === null) {
       const browsing = search.value.trim() || enabledTypes.size !== types.length || !citationReset.disabled;
-      const heading = html("h2", "summary-title", browsing ? "Matching publications" : "Most cited publications");
+      const summary = !maxRank ? "Recent publications" : hasTotals ? "Most cited publications" : "Most cited in this portfolio";
+      const heading = html("h2", "summary-title", browsing ? "Matching publications" : summary);
       heading.tabIndex = -1;
       const intro = html("p", "panel-intro", browsing
         ? `${matches.length} results. Select a title to see its citation links.`
@@ -1028,7 +1046,7 @@ export function mountPublicationMap(root, publications, settings) {
     const counts = html("dl", "counts");
     for (const [label, count] of [["Total citations", paper.citations], ["Cited here by", related.length], ["References here", paper.refs.length]]) {
       const group = html("div");
-      group.append(html("dt", "", label), html("dd", "", count === null ? "Unknown" : number.format(count)));
+      group.append(html("dt", "", label), html("dd", "", count === null ? "Not recorded" : number.format(count)));
       counts.append(group);
     }
     const actions = html("div", "actions");
@@ -1182,14 +1200,14 @@ export function mountPublicationMap(root, publications, settings) {
     totalRange.reset();
     portfolioRange.reset();
     update();
-    totalRange.lower.focus();
+    (maxCitations ? totalRange : portfolioRange).lower.focus();
   });
   const title = settings.title?.trim() || "Research publication map";
   root.querySelector("#map-title").textContent = title;
   root.querySelector("#map-subtitle").textContent = settings.subtitle ??
     (firstYear === lastYear ? String(firstYear) : `Publications from ${firstYear} to ${lastYear}`);
   const provenance = [settings.citation_source, settings.citation_as_of].filter(Boolean).join(" · ");
-  if (provenance) {
+  if (hasTotals && provenance) {
     const note = root.querySelector("#citation-source");
     note.textContent = `Total citation counts · ${provenance}`;
     note.hidden = false;

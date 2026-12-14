@@ -37,9 +37,10 @@ remain; their existence does not mean they are the active import experience.
 3. Import BibTeX: replace the publication list, add entries with new BibTeX keys,
    or remove individual entries. Save `publications.bib` and workbook rows.
 4. Link existing PDFs, attach/replace PDFs per paper, or recover missing PDFs.
-   Recovery tries direct bibliography links and saved profile information.
+   Recovery checks bibliography links, OpenAlex DOI locations, repository landing pages and saved profiles. For saved WordPress sites it searches public PDF media records and verifies partial filename matches against first-page text.
    ORCID recovery uses OpenAlex; Scholar recovery uses the profile's publications.
    Recovery is best effort, not a guarantee of full-text availability.
+   Local PDF import reads first pages via /api/imports/pdf-first-page, reviews suggested matches, then copies files under readable names and saves relative workbook links in one batch. Keep originals intact.
    Refresh folder detects files added outside the app.
 5. Calculate internal citations from PDFs, either fully or incrementally. Save
    results back into the workbook, then open it in visualization.
@@ -90,6 +91,11 @@ cover publication type, total citations, and citing papers in the portfolio.
 The map supports timeline and citation clusters, Louvain and spectral K-means,
 configurable K-means cluster count, and tracing a selected paper's direct links.
 
+Without recorded totals, ranking and node size use labeled portfolio counts.
+WordPress export uses the shared reference renderer in standalone HTML.
+Include only public map metadata and generated BibTeX. Bundle local PDFs
+in a ZIP only on explicit opt-in. The user hosts the files separately.
+
 ## Code map
 
 - `apps/admin`: React 19, TypeScript, Vite frontend; ExcelJS workbook handling.
@@ -122,7 +128,7 @@ port 3001. Separate commands: `pnpm dev:admin` and `pnpm dev:server`.
 Set `PUBLICATION_MAP_PYTHON` to an interpreter/virtualenv path if needed; the
 server defaults to `python` on Windows and `python3` elsewhere.
 
-The local profile defaults to `~/.research-atlas/workspace.json`; `DATA_DIR` or
+New folders start with a blank identity. The import page reads and saves researcher details only in the selected workbook. The legacy workspace API defaults to `~/.research-atlas/workspace.json`; `DATA_DIR` or
 `WORKSPACE_FILE` overrides it. Publication datasets live in the user-selected
 folder, not in this profile. Moving the repository alone does not move datasets:
 copy the complete dataset folder (workbook, bibliography, PDFs, optional settings)

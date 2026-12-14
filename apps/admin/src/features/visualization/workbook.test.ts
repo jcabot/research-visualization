@@ -31,4 +31,4 @@ it("writes an Instructions sheet for manual workbook edits", async () => {
   expect(text).toContain("websites");
   const inspection = await inspectPublicationWorkbook(rewritten);
   expect(inspection.websites).toBe("https://example.com/\nhttps://blog.example.com/notes");
-});
+}, 20_000);

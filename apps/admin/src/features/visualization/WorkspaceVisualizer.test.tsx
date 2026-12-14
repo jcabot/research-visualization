@@ -36,7 +36,7 @@ it("renders the reference map with directed links, filters, and both cluster lay
     expect(map.querySelector(".edge")?.getAttribute("data-cited")).toBe("0");
     expect(map.querySelector(".edge")?.getAttribute("data-citing")).toBe("1");
     expect(map.querySelector('.node[data-id="1"]')?.getAttribute("aria-label")).toContain("Short conference paper, 2024, 0 citations");
-    expect(map.querySelector('.node[data-id="2"]')?.getAttribute("aria-label")).toContain("Citations unavailable");
+    expect(map.querySelector('.node[data-id="2"]')?.getAttribute("aria-label")).toContain("Total not recorded");
 
     const typeFilter = [...map.querySelectorAll<HTMLButtonElement>("#filters button")];
     typeFilter.find((button) => button.textContent === "Minor")!.click();
