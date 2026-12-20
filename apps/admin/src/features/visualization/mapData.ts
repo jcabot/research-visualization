@@ -1,5 +1,16 @@
-import { decodeBibtexText } from "@research-vis/schema";
+import { decodeBibtexText, isValidOptionalHttpUrl, orcidId } from "@research-vis/schema";
 import type { Publication, VisualizationData } from "@research-vis/schema";
+
+export function researcherLinks(researcher: VisualizationData["researcher"]) {
+  const links: { label: string; href: string }[] = [];
+  const homepage = researcher.homepage?.trim();
+  if (homepage && isValidOptionalHttpUrl(homepage)) {
+    links.push({ label: "Homepage", href: new URL(homepage).href });
+  }
+  const id = orcidId(researcher.orcid ?? "");
+  if (id) links.push({ label: "ORCID " + id, href: "https://orcid.org/" + id });
+  return links;
+}
 
 export type MapPaper = {
   id: number;

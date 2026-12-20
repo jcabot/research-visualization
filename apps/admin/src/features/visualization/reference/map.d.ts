@@ -8,6 +8,7 @@ export function mountPublicationMap(
   publications: MapPaper[],
   settings: PublicationMapSettings & {
     appearance?: MapAppearance;
+    researcherLinks?: { label: string; href: string }[];
     missingPdfIds?: ReadonlySet<number>;
     requestPdfs?: (index: number) => Promise<(string | undefined)[]>;
   },

@@ -4,7 +4,7 @@ import { createPublicationWorkbook, inspectPublicationWorkbook, updatePublicatio
 
 it("writes an Instructions sheet for manual workbook edits", async () => {
   const created = await updatePublicationWorkbook(undefined, "", {
-    action: "researcher", name: "", orcid: "", scholarUrl: "",
+    action: "researcher", name: "", homepage: "https://ada.example/", orcid: "0000-0002-1825-0097", scholarUrl: "",
     websites: "https://example.com/\nhttps://blog.example.com/notes"
   });
   const rewritten = await createPublicationWorkbook({
@@ -30,6 +30,9 @@ it("writes an Instructions sheet for manual workbook edits", async () => {
   expect(text).toContain("publications.bib");
   expect(text).toContain("websites");
   const inspection = await inspectPublicationWorkbook(rewritten);
+  expect(inspection.data?.researcher).toEqual({
+    name: "Ada Lovelace", homepage: "https://ada.example/", orcid: "0000-0002-1825-0097"
+  });
   expect(inspection.websites).toBe("https://example.com/\nhttps://blog.example.com/notes");
 }, 20_000);
 
@@ -50,7 +53,8 @@ it("resumes valid publications and links independently of incomplete rows", asyn
   const file = new File([new Uint8Array(await workbook.xlsx.writeBuffer())], "Existing.xlsx");
   const result = await inspectPublicationWorkbook(file, { allowPartial: true });
   expect(result).toMatchObject({ researcher: "", orcid: "0000-0002-1825-0097", scholarUrl: "", websites: "", citationCount: 1 });
-  expect(result.data?.researcher.name).toBe("");
+  expect(result.homepage).toBe("");
+  expect(result.data?.researcher).toEqual({ name: "", orcid: "0000-0002-1825-0097" });
   expect(result.data?.publications.map(paper => paper.id)).toEqual(["older", "newer"]);
   expect(result.data?.publications[0].files.pdf).toBe("pdfs/early.pdf");
   expect(result.data?.publications[0].page_count).toBeUndefined();

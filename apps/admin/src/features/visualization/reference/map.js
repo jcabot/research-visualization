@@ -1312,6 +1312,18 @@ export function mountPublicationMap(root, publications, settings, onAppearanceCh
   root.querySelector("#map-title").textContent = title;
   root.querySelector("#map-subtitle").textContent = settings.subtitle ??
     (firstYear === lastYear ? String(firstYear) : `Publications from ${firstYear} to ${lastYear}`);
+  if (settings.researcherLinks?.length) {
+    const links = html("nav", "researcher-links");
+    links.setAttribute("aria-label", "Researcher profiles");
+    for (const { href, label } of settings.researcherLinks) {
+      const link = html("a", "", label);
+      link.href = href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      links.append(link);
+    }
+    root.querySelector("#map-subtitle").after(links);
+  }
   root.querySelector("#corpus-total").textContent = number.format(publications.length);
   root.querySelector("#edge-total").textContent = number.format(citationLinks.length);
   placeNodes();

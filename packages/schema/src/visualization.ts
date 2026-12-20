@@ -28,7 +28,11 @@ export const pdfCitationAnalysisSchema = z.object({
 });
 
 export const visualizationDataSchema = z.object({
-  researcher: z.object({ name: z.string() }),
+  researcher: z.object({
+    name: z.string(),
+    homepage: z.string().optional(),
+    orcid: z.string().optional()
+  }),
   publications: z.array(publicationSchema),
   citationEdges: z.array(citationEdgeSchema),
   bibtexDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),

@@ -1,6 +1,6 @@
 import type { VisualizationData } from "@research-vis/schema";
 import type { MapAppearance } from "./reference/map.js";
-import { toMapPapers } from "./mapData";
+import { researcherLinks, toMapPapers } from "./mapData";
 import { hostedFolder, pdfSources, type PdfReferences } from "./pdfExport";
 import renderer from "./reference/map.js?raw";
 import template from "./reference/map.html?raw";
@@ -18,7 +18,9 @@ export function standaloneMap(data: VisualizationData, paths = new Map<number, s
   const papers = toMapPapers({
     ...data, publications: data.publications.map(paper => ({ ...paper, bibtex: undefined }))
   }).map(paper => ({ ...paper, pdf_url: paths.get(paper.id) }));
-  const settings = { title: data.researcher.name, ...data.mapSettings, appearance };
+  const settings = {
+    title: data.researcher.name, ...data.mapSettings, researcherLinks: researcherLinks(data.researcher), appearance
+  };
   const payload = JSON.stringify({ papers, settings }).replace(/</g, "\\u003c");
   return `<!doctype html>
 <html lang="en"><head>

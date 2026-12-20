@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { isValidOrcid, isValidScholarProfileUrl, readPdfWebsites, removeBibliographyEntry, scanBibliography, usablePdfWebsites, type BibliographyEntry } from "@research-vis/schema";
+import { isValidOptionalHttpUrl, isValidOrcid, isValidScholarProfileUrl, readPdfWebsites, removeBibliographyEntry, scanBibliography, usablePdfWebsites, type BibliographyEntry } from "@research-vis/schema";
 
 import { api } from "../../api/client";
 import { FolderPicker } from "./FolderPicker";
@@ -13,7 +13,7 @@ import {
 import { createPublicationWorkbook, updatePublicationWorkbook } from "./workbook";
 
 const bibName = "publications.bib";
-type IdentityDraft = { name: string; orcid: string; scholarUrl: string; websites: string };
+type IdentityDraft = Omit<Extract<Edit, { action: "researcher" }>, "action">;
 type PdfReviewRow = { file: File; key: string; note: string; choices: LocalPaper[] };
 type Edit = Parameters<typeof updatePublicationWorkbook>[2];
 type Progress = Awaited<ReturnType<typeof inspectFolderPdfs>>;
@@ -41,18 +41,21 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
   const multipleWorkbooks = Boolean(selection && selection.workbooks.length > 1);
   const ready = Boolean(selection && !multipleWorkbooks);
   const researcher = selection?.inspection?.researcher ?? "";
+  const savedHomepage = selection?.inspection?.homepage ?? "";
   const savedOrcid = selection?.inspection?.orcid ?? "";
   const savedScholar = selection?.inspection?.scholarUrl ?? "";
   const savedWebsites = selection?.inspection?.websites ?? "";
-  const hasSavedIdentity = Boolean(researcher || savedOrcid || savedScholar || savedWebsites);
-  const identity = identityDraft ?? { name: researcher, orcid: savedOrcid, scholarUrl: savedScholar, websites: savedWebsites };
+  const hasSavedIdentity = Boolean(researcher || savedHomepage || savedOrcid || savedScholar || savedWebsites);
+  const identity = identityDraft ?? { name: researcher, homepage: savedHomepage, orcid: savedOrcid, scholarUrl: savedScholar, websites: savedWebsites };
   const identityErrors = {
+    homepage: isValidOptionalHttpUrl(identity.homepage) ? null : "Enter an HTTP or HTTPS address without login details, or leave it empty.",
     orcid: isValidOrcid(identity.orcid) ? null : "Enter a valid ORCID (0000-0000-0000-000X) or leave it empty.",
     scholarUrl: isValidScholarProfileUrl(identity.scholarUrl)
       ? null
       : "Enter a Google Scholar profile URL (scholar.google…/citations?user=…) or leave it empty.",
     websites: readPdfWebsites(identity.websites).error
   };
+  const invalidIdentity = Object.values(identityErrors).some(Boolean);
   const bibliography = selection?.bibliography ?? (selection?.current
     ? toMapPapers(selection.current.data).map((paper) => paper.bibtex).join("\n") : "");
   const papers = new Map(selection?.current?.data.publications.flatMap((paper) =>
@@ -98,7 +101,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
       if (!current.workbook) {
         const name = "";
         const file = await updatePublicationWorkbook(undefined, name, {
-          action: "researcher", name, orcid: "", scholarUrl: "", websites: ""
+          action: "researcher", name, homepage: "", orcid: "", scholarUrl: "", websites: ""
         });
         signal.throwIfAborted();
         const folder = await writeFiles(current.folder, [file]);
@@ -182,11 +185,11 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
     const orcid = identity.orcid.trim();
     const scholarUrl = identity.scholarUrl.trim();
     const websites = readPdfWebsites(identity.websites);
-    if (!selection?.workbook || !name || identityErrors.orcid || identityErrors.scholarUrl || identityErrors.websites) return;
+    if (!selection?.workbook || !name || invalidIdentity) return;
     await perform("page", "Saving researcher", async () => {
       const previousName = selection.workbook?.name;
       const workbook = await updatePublicationWorkbook(selection.workbook, name, {
-        action: "researcher", name, orcid, scholarUrl, websites: websites.websites.join("\n")
+        action: "researcher", name, homepage: identity.homepage.trim(), orcid, scholarUrl, websites: websites.websites.join("\n")
       });
       let folder = await writeFiles(selection.folder, [workbook]);
       if (previousName && previousName !== workbook.name) {
@@ -472,11 +475,19 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
                 onChange={(event) => setIdentityDraft({ ...identity, name: event.target.value })} />
             </label>
             <label>
+              <span>Homepage (optional)</span>
+              <input type="url" placeholder="https://example.com" value={identity.homepage}
+                aria-invalid={Boolean(identityErrors.homepage)} disabled={Boolean(working)}
+                onChange={(event) => setIdentityDraft({ ...identity, homepage: event.target.value })} />
+              {identityErrors.homepage && <span className="field-error">{identityErrors.homepage}</span>}
+            </label>
+            <label>
               <span>ORCID (optional)</span>
               <input placeholder="0000-0002-1825-0097" value={identity.orcid} aria-invalid={Boolean(identityErrors.orcid)}
                 disabled={Boolean(working)} onChange={(event) => setIdentityDraft({ ...identity, orcid: event.target.value })} />
               {identityErrors.orcid && <span className="field-error">{identityErrors.orcid}</span>}
             </label>
+            <p>The map and its exports link to your homepage and ORCID when provided.</p>
             <label>
               <span>Google Scholar profile (optional)</span>
               <input placeholder="https://scholar.google.com/citations?user=..." value={identity.scholarUrl}
@@ -485,20 +496,19 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
               {identityErrors.scholarUrl && <span className="field-error">{identityErrors.scholarUrl}</span>}
             </label>
             <label>
-              <span>Websites (optional)</span>
+              <span>Websites for PDF recovery (optional)</span>
               <textarea rows={4} placeholder={"https://example.com\nhttps://blog.example.com"} value={identity.websites}
                 aria-invalid={Boolean(identityErrors.websites)} disabled={Boolean(working)}
                 onChange={(event) => setIdentityDraft({ ...identity, websites: event.target.value })} />
               {identityErrors.websites && <span className="field-error">{identityErrors.websites}</span>}
             </label>
-            <p>ORCID, Google Scholar, and websites are optional. Put one website address per line, up to 5. Recovery uses them to find an open PDF, including PDFs in public WordPress media libraries.</p>
+            <p>PDF recovery checks your ORCID, Google Scholar profile and up to 5 websites, including public WordPress media libraries. Enter one address per line. Google Scholar and these websites stay off the map.</p>
             {hasSavedIdentity && !identityDraft && <p>Read from the selected workbook.</p>}
             <div className="profile-actions">
-              <button type="submit" className="primary-action" disabled={Boolean(working) || !identity.name.trim()
-                || Boolean(identityErrors.orcid || identityErrors.scholarUrl || identityErrors.websites)}>Save researcher</button>
+              <button type="submit" className="primary-action" disabled={Boolean(working) || !identity.name.trim() || invalidIdentity}>Save researcher</button>
               {hasSavedIdentity && <button type="button" className="secondary-action" disabled={Boolean(working)}
-                onClick={() => void clearStep({ action: "researcher", name: "", orcid: "", scholarUrl: "", websites: "" },
-                  "Clear the researcher name, ORCID, Google Scholar profile, and websites in this folder’s workbook?")}>Clear researcher</button>}
+                onClick={() => void clearStep({ action: "researcher", name: "", homepage: "", orcid: "", scholarUrl: "", websites: "" },
+                  "Clear the researcher name, homepage, ORCID, Google Scholar profile, and websites in this folder’s workbook?")}>Clear researcher</button>}
             </div>
           </form>}
         </ImportStep>

@@ -33,8 +33,8 @@ remain; their existence does not mean they are the active import experience.
    workbook without syncing a neighboring BibTeX file or writing changes. Keep
    missing fields blank and report skipped rows. Create a workbook immediately
    if absent and reject multiple workbooks.
-2. Save the researcher name and optional ORCID/Google Scholar profile in the
-   workbook. A new `Researcher.xlsx` is renamed after the researcher when the name
+2. Save the researcher name, optional homepage and ORCID, Google Scholar profile
+   and PDF recovery websites in the workbook. A new `Researcher.xlsx` is renamed after the researcher when the name
    is saved. An existing named workbook keeps its filename.
 3. Import BibTeX: replace the publication list, add entries with new BibTeX keys,
    or remove individual entries. Save `publications.bib` and workbook rows.
@@ -111,6 +111,8 @@ and starts with the chosen palette and light or dark theme. The map works
 offline. The export dialog only covers file downloads and PDF options.
 GitHub repository URLs default to main/pdfs. Explicit tree URLs select the
 branch and directory provided by the user.
+Show the optional homepage and ORCID from Profile in the preview and export.
+Keep the Scholar URL and recovery websites out of exports.
 Include only public map metadata and generated BibTeX by default. Keep workbook
 PDF references separate from resolved blob URLs. On explicit opt-in, bundle
 local or same-origin server PDFs in a ZIP, or generate HTML with links to a

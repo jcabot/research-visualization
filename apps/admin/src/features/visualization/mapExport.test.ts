@@ -3,6 +3,7 @@ import JSZip from "jszip";
 import { expect, it, vi } from "vitest";
 import { exportMap, mapFilename } from "./mapExport";
 import { hostedFolder, pdfSources } from "./pdfExport";
+import { createPublicationWorkbook, readPublicationWorkbook, updatePublicationWorkbook } from "./workbook";
 import { mountPublicationMap } from "./reference/map.js";
 
 const data = visualizationDataSchema.parse({
@@ -41,6 +42,45 @@ it("exports safe standalone metadata and uses portfolio counts when totals are a
     expect(root.querySelector(".paper-list li")?.textContent).toContain("Cited by 1 paper here");
     expect(root.querySelector<HTMLInputElement>("#portfolio-max")?.max).toBe("1");
   } finally { dispose(); }
+});
+
+it("links the public workbook profile in the exported header without exporting recovery sites", async () => {
+  const workbook = await createPublicationWorkbook(data, "Ada");
+  const saved = await updatePublicationWorkbook(workbook, "Ada", {
+    action: "researcher", name: "Ada", homepage: "https://ada.example/about#research",
+    orcid: "https://orcid.org/0000-0002-1825-0097/", scholarUrl: "https://scholar.google.com/citations?user=abc",
+    websites: "https://recovery.example/"
+  });
+  const html = await (await exportMap(await readPublicationWorkbook(saved), { mode: "none" })).text();
+  expect(html).not.toMatch(/scholar\.google|recovery\.example/);
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const { papers, settings } = JSON.parse(doc.querySelector("#portfolio")!.textContent!);
+  const root = document.createElement("div").attachShadow({ mode: "open" });
+  root.append(document.importNode(doc.querySelector<HTMLTemplateElement>("#map")!.content, true));
+  const dispose = mountPublicationMap(root, papers, settings);
+  try {
+    const links = [...root.querySelectorAll<HTMLAnchorElement>("header nav a")];
+    expect(links.map(link => [link.textContent, link.href])).toEqual([
+      ["Homepage", "https://ada.example/about#research"],
+      ["ORCID 0000-0002-1825-0097", "https://orcid.org/0000-0002-1825-0097"]
+    ]);
+    expect(links.every(link => link.target === "_blank" && link.rel.includes("noopener"))).toBe(true);
+  } finally { dispose(); }
+}, 20000);
+
+it("omits missing or unsafe profile links independently", async () => {
+  async function links(profile: { homepage?: string; orcid?: string }) {
+    const file = await exportMap({ ...data, researcher: { name: "Ada", ...profile } }, { mode: "none" });
+    const doc = new DOMParser().parseFromString(await file.text(), "text/html");
+    return JSON.parse(doc.querySelector("#portfolio")!.textContent!).settings.researcherLinks;
+  }
+  expect(await links({})).toEqual([]);
+  expect(await links({ homepage: "javascript:alert(1)", orcid: "0000-0002-1825-009x" })).toEqual([
+    expect.objectContaining({ href: "https://orcid.org/0000-0002-1825-009X" })
+  ]);
+  expect(await links({ homepage: "https://ada.example", orcid: "invalid" })).toEqual([
+    expect.objectContaining({ href: "https://ada.example/" })
+  ]);
 });
 
 it("packages only opted-in local PDFs under relative paths", async () => {

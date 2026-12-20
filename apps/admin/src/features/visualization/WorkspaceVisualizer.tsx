@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { VisualizationData } from "@research-vis/schema";
 
-import { toMapPapers } from "./mapData";
+import { researcherLinks, toMapPapers } from "./mapData";
 import { mountPublicationMap, type MapAppearance } from "./reference/map.js";
 import template from "./reference/map.html?raw";
 import styles from "./reference/map.css?inline";
@@ -27,6 +27,7 @@ export function WorkspaceVisualizer({ researcher, publications, citationEdges, m
     const dispose = mountPublicationMap(root, papers, {
       title: researcher.name || undefined,
       ...mapSettings,
+      researcherLinks: researcherLinks(researcher),
       missingPdfIds,
       requestPdfs
     }, onAppearanceChange);

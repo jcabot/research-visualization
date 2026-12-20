@@ -172,6 +172,14 @@ it("starts with an Excel-only visualizer and opens the analyzed workbook from Da
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Ada Lovelace");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    const homepage = container.querySelector<HTMLInputElement>('form input[type="url"]')!;
+    const setHomepage = async (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(homepage, value);
+      homepage.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await setHomepage("https://user:password@example.org");
+    expect(button("Save researcher").disabled).toBe(true);
+    await setHomepage("https://ada.example/");
     await act(async () => { button("Save researcher").click(); });
     await vi.waitFor(async () => {
       await act(async () => {});
@@ -179,7 +187,7 @@ it("starts with an Excel-only visualizer and opens the analyzed workbook from Da
     }, { timeout: 5000 });
     expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain("/api/workspace/profile");
     expect(files.has("Researcher.xlsx")).toBe(false);
-    expect(files.has("Ada Lovelace.xlsx")).toBe(true);
+    expect((await inspectPublicationWorkbook(files.get("Ada Lovelace.xlsx")!)).homepage).toBe("https://ada.example/");
     expect(container.textContent).not.toContain("Download");
     await act(async () => { button("Open workbook in visualization").click(); });
     expect(window.location.pathname).toBe("/visualize");
@@ -187,6 +195,8 @@ it("starts with an Excel-only visualizer and opens the analyzed workbook from Da
     await vi.waitFor(async () => {
       await act(async () => {});
       expect(container.textContent).toContain("Download workbook");
+      const map = container.querySelector(".publication-map")?.shadowRoot;
+      expect(map?.querySelector(".researcher-links a")?.getAttribute("href")).toBe("https://ada.example/");
     }, { timeout: 5_000 });
   } finally {
     await act(async () => { root.unmount(); });
@@ -348,11 +358,11 @@ it("rejects multiple workbooks and resumes the researcher and citation links whe
 it("asks before opening an existing workbook and leaves missing profile fields blank", async () => {
   window.history.replaceState(null, "", "/import");
   const saved = await updatePublicationWorkbook(undefined, "Ada", {
-    action: "researcher", name: "Ada", orcid: "0000-0002-1825-0097",
+    action: "researcher", name: "Ada", homepage: "https://ada.example/", orcid: "0000-0002-1825-0097",
     scholarUrl: "https://scholar.google.com/citations?user=abc", websites: "https://example.org/"
   });
   const partial = await updatePublicationWorkbook(undefined, "", {
-    action: "researcher", name: "", orcid: "0000-0002-", scholarUrl: "https://scholar.google.com/citations?user=", websites: "https://other.example.org/\nhttps://"
+    action: "researcher", name: "", homepage: "javascript:alert(1)", orcid: "0000-0002-", scholarUrl: "https://scholar.google.com/citations?user=", websites: "https://other.example.org/\nhttps://"
   });
   const read = vi.spyOn(partial, "arrayBuffer");
   const files = new Map([[partial.name, partial], ["publications.bib", new File([
@@ -380,13 +390,13 @@ it("asks before opening an existing workbook and leaves missing profile fields b
     await act(async () => { root.render(<App />); });
     await choose();
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining(saved.name));
-    const expected = ["Ada", "0000-0002-1825-0097", "https://scholar.google.com/citations?user=abc", "https://example.org/"];
+    const expected = ["Ada", "https://ada.example/", "0000-0002-1825-0097", "https://scholar.google.com/citations?user=abc", "https://example.org/"];
     expect(fields()).toEqual(expected);
     await choose();
     expect(read).not.toHaveBeenCalled();
     expect(fields()).toEqual(expected);
     await choose();
-    expect(fields()).toEqual(["", "", "", "https://other.example.org/"]);
+    expect(fields()).toEqual(["", "", "", "", "https://other.example.org/"]);
     expect(confirm).toHaveBeenCalledTimes(3);
     expect(files.get(partial.name)).toBe(partial);
     expect(fetchMock).toHaveBeenCalledTimes(1);

@@ -1,8 +1,12 @@
 const ORCID_ID = /^(?:\d{4}-){3}\d{3}[\dX]$/i;
 
+export function orcidId(value: string): string | undefined {
+  const id = value.trim().replace(/^https?:\/\/(?:www\.)?orcid\.org\//i, "").replace(/\/$/, "");
+  return ORCID_ID.test(id) ? id.toUpperCase() : undefined;
+}
+
 export function isValidOrcid(value: string): boolean {
-  const normalized = value.trim().replace(/^https?:\/\/(?:www\.)?orcid\.org\//i, "");
-  return normalized.length === 0 || ORCID_ID.test(normalized);
+  return !value.trim() || Boolean(orcidId(value));
 }
 
 export function isValidScholarProfileUrl(value: string): boolean {
@@ -31,7 +35,7 @@ export function isValidOptionalHttpUrl(value: string): boolean {
   }
   try {
     const url = new URL(trimmed);
-    return url.protocol === "https:" || url.protocol === "http:";
+    return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password && !/[\r\n]/.test(trimmed);
   } catch {
     return false;
   }

@@ -1,6 +1,6 @@
 import type { Workbook, Worksheet } from "exceljs";
 import {
-  citationEdgeSchema, isValidOrcid, isValidScholarProfileUrl, pdfCitationAnalysisSchema,
+  citationEdgeSchema, isValidOptionalHttpUrl, isValidOrcid, isValidScholarProfileUrl, pdfCitationAnalysisSchema,
   publicationSchema, readPdfWebsites, usablePdfWebsites, visualizationDataSchema, type VisualizationData
 } from "@research-vis/schema";
 
@@ -14,7 +14,7 @@ const instructionRows: ReadonlyArray<readonly [string, string]> = [
   ["Remove a publication", "Delete the row on Publications and delete the same entry from publications.bib. If the .bib file still contains the key and is newer than this workbook, the row returns when you click Refresh folder."],
   ["Change the publication tag", "Set publication_type to book, journal, conference, workshop, demo, or other. book, journal, and conference are shown under those names. workshop, demo, and other are shown as Minor. A conference paper with page_count of 4 or less is also shown as Minor. page_count is the number of pages; leave it blank when it is unknown."],
   ["Add a PDF and link it", "Save the PDF in this folder and put its path, relative to this workbook, in pdf_path. For example, pdfs/paper.pdf. Save, then click Refresh folder. When pdf_path is empty, a file named pdfs/<bibtex_key>.pdf or <bibtex_key>.pdf is linked when the key uses only letters, numbers, dots, underscores, and hyphens. Recover missing PDFs downloads an open PDF into pdfs/ and links it. It uses a direct PDF address from the bibliography, then the ORCID or Google Scholar profile. If those have no PDF, it checks saved websites and public WordPress media libraries, then searches arXiv for the same title and authors."],
-  ["Profile", "Profile stores researcher, orcid, scholar_url, and websites. An ORCID looks like 0000-0000-0000-0000. scholar_url is a https://scholar.google.com/citations?user=... address. websites lists personal pages or blogs, one http or https address per line, up to 5. Data import uses the ORCID, Google Scholar profile, and those websites to search for PDFs."],
+  ["Profile", "The map shows the researcher name and links to homepage and orcid when provided. Use a full HTTP or HTTPS address for homepage. Enter an ORCID iD or its orcid.org URL. PDF recovery uses orcid, scholar_url (a Google Scholar profile), and websites (up to 5 HTTP or HTTPS addresses, one per line). The map omits scholar_url and websites."],
   ["Sheets the app maintains", "Citation links uses citing_key and cited_key. PDF analysis stores cached text for incremental citation analysis. Leave those sheets for Data import."]
 ];
 
@@ -69,10 +69,12 @@ export async function inspectPublicationWorkbook(file: File, options?: { allowPa
   const records = rows(workbook.getWorksheet("Publications"));
   const links = rows(workbook.getWorksheet("Citation links"));
   const orcid = metadata.orcid ?? "";
+  const homepage = metadata.homepage ?? "";
   const scholarUrl = metadata.scholar_url ?? "";
   const websites = (metadata.websites ?? "").replace(/\r\n?/g, "\n");
   const details = {
     researcher: metadata.researcher ?? "",
+    homepage: options?.allowPartial && !isValidOptionalHttpUrl(homepage) ? "" : homepage,
     orcid: options?.allowPartial && !isValidOrcid(orcid) ? "" : orcid,
     scholarUrl: options?.allowPartial && !isValidScholarProfileUrl(scholarUrl) ? "" : scholarUrl,
     websites: options?.allowPartial && readPdfWebsites(websites).error ? usablePdfWebsites(websites).join("\n") : websites,
@@ -160,7 +162,11 @@ function readData(workbook: Workbook, file: File, metadata: Record<string, strin
     return allowPartial && !citationEdgeSchema.safeParse(edge).success ? [] : [edge];
   });
   const parsed = visualizationDataSchema.safeParse({
-    researcher: { name: metadata.researcher || (allowPartial ? "" : file.name.replace(/\.xlsx$/i, "")) },
+    researcher: {
+      name: metadata.researcher || (allowPartial ? "" : file.name.replace(/\.xlsx$/i, "")),
+      homepage: metadata.homepage || undefined,
+      orcid: metadata.orcid || undefined
+    },
     publications, citationEdges,
     pdfAnalysis: readAnalysis(workbook, metadata),
     mapSettings: { ...Object.fromEntries(settingKeys.map((key) => [key, metadata[key]])), kmeans_labels: labels }
@@ -242,6 +248,11 @@ export async function createPublicationWorkbook(data: VisualizationData, researc
     if (!managed.has(row.field) && !row.field?.startsWith("pdf_analysis_")) profileSheet.addRow([row.field, row.value]);
   }
   profileSheet.addRow(["researcher", researcher]);
+  for (const field of ["homepage", "orcid"] as const) {
+    if (data.researcher[field] && !profile.some(row => row.field === field)) {
+      profileSheet.addRow([field, data.researcher[field]]);
+    }
+  }
   if (linksCleared) profileSheet.addRow(["pdf_links_cleared", "yes"]);
   for (const key of settingKeys) if (data.mapSettings?.[key]) profileSheet.addRow([key, data.mapSettings[key]]);
   if (data.pdfAnalysis) {
@@ -267,7 +278,7 @@ export async function createPublicationWorkbook(data: VisualizationData, researc
 }
 
 export async function updatePublicationWorkbook(file: File | undefined, researcher: string, edit:
-  | { action: "researcher"; name: string; orcid: string; scholarUrl: string; websites: string }
+  | { action: "researcher"; name: string; homepage: string; orcid: string; scholarUrl: string; websites: string }
   | { action: "clear-bibliography" | "clear-pdfs" | "clear-citations" | "discover-pdfs" }
   | { action: "link-pdf"; key: string; path: string }
   | { action: "link-pdfs"; paths: ReadonlyMap<string, string> }
@@ -296,6 +307,7 @@ export async function updatePublicationWorkbook(file: File | undefined, research
   if (!file) setField("researcher", researcher);
   if (edit.action === "researcher") {
     setField("researcher", edit.name);
+    setField("homepage", edit.homepage);
     setField("orcid", edit.orcid);
     setField("scholar_url", edit.scholarUrl);
     setField("websites", edit.websites);

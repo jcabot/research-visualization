@@ -2,6 +2,8 @@
 
 Research Atlas imports and visualizes a single researcher’s publications. The dataset lives in a local folder, with an Excel workbook as the source of truth. The bibliography and PDFs stay beside it. No account is required.
 
+[Explore Jordi Cabot’s interactive publication map](https://jcabot.github.io/my-research-papers/). Select a paper to see its direct links, then select it again to follow the full chain of citations. No installation is needed.
+
 ## Run locally
 
 Use Node.js 22 (22.12 or later on that release line), pnpm, and Python 3.11 or newer. The Python dependencies are needed for preparing workbooks and analyzing PDFs.
@@ -21,7 +23,7 @@ Open `http://127.0.0.1:5173`. The frontend sends API requests to the local serve
 Open **Data import** at `/import`. The page shows the status of each step from the selected workbook and the files in its folder.
 
 1. **Choose the local folder.** If the folder contains one Excel workbook, the app asks before loading its researcher details, publications, PDF links and citation analysis. Missing fields stay blank. The app reports incomplete publication or citation rows it skips and leaves the workbook unchanged. Cancel to keep your current selection. If there is no workbook, the app creates one immediately. If there are multiple workbooks, move the extras out and select the folder again.
-2. **Identify the researcher.** Save the researcher name, and optionally an ORCID and Google Scholar profile, in the workbook. A workbook created before the name is known starts as `Researcher.xlsx` and is renamed when you save the name, such as `Ada Lovelace.xlsx`. Updates to an existing named workbook keep its filename. The ORCID and Scholar profile are used later to find open PDFs. **Clear researcher** clears the name, ORCID, and Scholar profile in the selected workbook.
+2. **Identify the researcher.** Save the researcher name in the workbook. Add an optional homepage and ORCID to link them from the map. A workbook created before the name is known starts as `Researcher.xlsx` and is renamed when you save the name, such as `Ada Lovelace.xlsx`. Updates to an existing named workbook keep its filename. PDF recovery uses the ORCID, an optional Google Scholar profile and up to five websites. Include your homepage in that list if you want it searched too. **Clear researcher** clears all five profile fields.
 3. **Provide a BibTeX file.** Review the list read from the workbook or bibliography. Replace the list, add entries with new BibTeX keys, or remove individual publications. Changes are saved as `publications.bib` and the publication rows are written into the workbook. **Clear publication list** empties that bibliography and clears the publication rows and citation results in the workbook.
 4. **Provide the PDFs.** Use files already linked in the workbook or named after their BibTeX keys. Check **Show only missing PDFs and uncertain matches** to see papers without a linked or selected PDF and local files awaiting a choice. Hidden selections are still included in **Copy and link**. Use **Import local PDFs** to select one or more files. The local analyzer suggests matches by first-page title or DOI. For ambiguous files, the dropdown lists conflicting exact matches or up to five close suggestions based on first-page text and the filename, including BibTeX keys. These files stay skipped until you choose a match. If the right paper is missing, attach the PDF individually. Review your selections, then use **Copy and link** to save copies named by year and title under pdfs/ and write relative paths to the workbook. Originals are preserved. Attach or replace a PDF for a particular paper, or use **Recover missing PDFs**. Recovery checks OpenAlex for repository copies by DOI, downloads a direct HTTPS PDF link from the bibliography, and otherwise uses the saved ORCID or Google Scholar profile to find an open PDF. Recovery also checks repository landing pages and saved websites, including public WordPress PDF libraries. Partial filename matches require first-page verification with Python and pypdf. Use **Refresh folder** after adding files outside the app. **Clear PDF links** also clears citation results. You can relink the original PDFs from the folder.
 5. **Analyze the PDFs to calculate internal citations.** Run a full calculation or, once the workbook has cached analysis, choose **Analyze incrementally**. Step 5 shows analysis progress and any errors. The incremental run reads new or changed PDFs and matches both new and cached references against the current publication list. The citation results are written into the workbook. **Clear citation analysis** removes the links and cache from the workbook.
@@ -46,7 +48,7 @@ Louvain groups papers by internal links. The map suggests a topic name for each 
 
 ## Export an interactive map
 
-1. In Data visualization, select a palette and **Light** or **Dark** mode, then choose **Export interactive map**. Visitors start with your colors and can change them. All publications are included, even if you have filtered the view. The standalone HTML contains the map, publication metadata, generated BibTeX and internal links. The original workbook and analysis cache stay private.
+1. In Data visualization, select a palette and **Light** or **Dark** mode, then choose **Export interactive map**. Visitors start with your colors and can change them. All publications are included, even if you have filtered the view. The standalone HTML contains the map, publication metadata, generated BibTeX and internal links. The map header links to the homepage and ORCID saved in the workbook. The Google Scholar URL, PDF recovery websites, original workbook and analysis cache stay private.
 2. Select a PDF option below and download the HTML file or ZIP. Only share documents you have permission to publish.
 3. Extract the ZIP if applicable. Open `research-map.html` in a browser to use the map offline. Keep the bundled `pdfs/` folder beside it. Links to hosted PDFs need an internet connection.
 
@@ -74,7 +76,7 @@ The workbook uses these sheets:
 | --- | --- |
 | **Publications** | Required columns for visualization are `bibtex_key`, `title`, `authors`, `year`, and `publication_type`. Other columns can hold the venue, DOI, BibTeX entry, page count, total citations, keywords, abstract, and PDF path. |
 | **Citation links** | `citing_key` and `cited_key` record which publication cites which. The map draws each arrow from the cited paper to the citing paper. |
-| **Profile** | The researcher name and optional display settings. |
+| **Profile** | The researcher name, `homepage`, `orcid`, `scholar_url`, `websites` and optional display settings. |
 | **PDF analysis** | A hidden sheet with file hashes and extracted references for incremental analysis. |
 
 Older workbooks that lack titles or authors can be prepared in **Data import** alongside their BibTeX file.
