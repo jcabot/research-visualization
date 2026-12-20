@@ -6,7 +6,7 @@
     </div>
     <div class="metrics">
       <div><strong id="corpus-total"></strong><span>Publications</span></div>
-      <div><strong id="edge-total"></strong><span>Citation links</span></div>
+      <div><strong id="edge-total"></strong><span>Internal links</span></div>
     </div>
   </header>
 
@@ -24,16 +24,6 @@
       </div>
       <div class="options">
         <fieldset class="citation-range">
-          <legend>Total citations</legend>
-          <div class="range-row">
-            <div class="range-track">
-              <input type="range" id="total-min" min="0" value="0" aria-label="Minimum total citations">
-              <input type="range" id="total-max" min="0" aria-label="Maximum total citations">
-            </div>
-            <output id="total-output" for="total-min total-max"></output>
-          </div>
-        </fieldset>
-        <fieldset class="citation-range">
           <legend>Citing papers in this portfolio</legend>
           <div class="range-row">
             <div class="range-track">
@@ -43,7 +33,7 @@
             <output id="portfolio-output" for="portfolio-min portfolio-max"></output>
           </div>
         </fieldset>
-        <button class="control" id="clear-citation-filters" type="button" disabled>Clear citation filters</button>
+        <button class="control" id="clear-citation-filters" type="button" disabled>Reset range</button>
         <fieldset>
           <legend>Layout</legend>
           <div class="layout-toggles">
@@ -51,6 +41,23 @@
             <label><input type="checkbox" id="cluster-layout" aria-describedby="cluster-method">Citation clusters</label>
           </div>
         </fieldset>
+        <div class="appearance">
+          <label for="palette">Palette
+            <select id="palette">
+              <option value="atlas">Atlas</option>
+              <option value="coast">Coast</option>
+              <option value="sunset">Sunset</option>
+              <option value="orchard">Orchard</option>
+            </select>
+          </label>
+          <fieldset>
+            <legend>Theme</legend>
+            <div class="themes">
+              <button type="button" data-mode="light">Light</button>
+              <button type="button" data-mode="dark">Dark</button>
+            </div>
+          </fieldset>
+        </div>
       </div>
       <div class="clustering-options" id="clustering-options" hidden>
         <label for="cluster-algorithm">Clustering method
@@ -68,8 +75,12 @@
         <div class="graph-scroll">
           <svg id="graph" viewBox="0 0 1020 566" role="group" aria-label="Publication citation graph" aria-describedby="graph-help keyboard-help">
             <defs>
-              <marker id="arrow" markerWidth="5" markerHeight="5" refX="5" refY="2.5" orient="auto" viewBox="0 0 5 5"><path d="M0 0L5 2.5L0 5Z" fill="#8bb0bf"/></marker>
-              <marker id="arrow-active" markerWidth="6" markerHeight="6" refX="6" refY="3" orient="auto" viewBox="0 0 6 6"><path d="M0 0L6 3L0 6Z" fill="#c4eff0"/></marker>
+              <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto" viewBox="0 0 10 8">
+                <path d="M0 0L10 4L0 8L2 4Z"/>
+              </marker>
+              <marker id="arrow-active" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="10" refX="10" refY="4" orient="auto" viewBox="0 0 10 8">
+                <path d="M0 0L10 4L0 8L2 4Z"/>
+              </marker>
             </defs>
             <rect id="plot" class="plot" x="9" y="15" width="1002" height="500" rx="5" aria-hidden="true"/>
             <g id="clusters" aria-hidden="true"></g>
@@ -86,15 +97,14 @@
         <div id="paper-tooltip" class="tooltip" aria-hidden="true" hidden></div>
       </div>
       <div class="graph-footer">
-        <span id="graph-help"><strong>Cited paper → citing paper</strong> · <span id="size-help"></span>Select a node to trace its links, or drag to rearrange.</span>
+        <span id="graph-help"><strong>Cited paper → citing paper</strong> · <span id="size-help"></span><span id="selection-help" role="status"></span></span>
         <span id="visible-count" role="status"></span>
         <span id="cluster-method" hidden>Citation clusters use links within this portfolio.</span>
-        <span class="sr-only" id="keyboard-help">Use the arrow keys to switch nodes, Enter to select, and Alt plus the arrow keys to move a node.</span>
+        <span class="sr-only" id="keyboard-help">Use the arrow keys to switch nodes, Enter to select, Enter again to trace forward, Escape to clear, and Alt plus the arrow keys to move a node.</span>
       </div>
     </section>
 
     <aside class="card sidebar" id="sidebar" aria-label="Publication details and search results"></aside>
   </div>
   <p class="page-note">Minor publications include workshops, demos, other publications, and conference papers of four pages or fewer.</p>
-  <p class="page-note" id="citation-source" hidden></p>
 </main>

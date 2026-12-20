@@ -3,31 +3,35 @@ import { isValidOrcid, isValidScholarProfileUrl, readPdfWebsites, removeBibliogr
 
 import { api } from "../../api/client";
 import { FolderPicker } from "./FolderPicker";
-import { localPdfPath, matchLocalPdf } from "./localPdfs";
+import { localPdfPath, matchLocalPdf, type LocalPaper } from "./localPdfs";
 import { toMapPapers } from "./mapData";
 import {
   analyzeFolder, inspectFolder, inspectFolderPdfs, readDirectory, recoveredPdfPath,
   removeSourceFile, requestFolderWrite, saveSourceFile, withoutSourceFile, withSourceFile,
   type CitationMode, type DatasetFolder, type InspectedFolder
 } from "./folder";
-import { createPublicationWorkbook, updatePublicationWorkbook, type WorkbookSource } from "./workbook";
+import { createPublicationWorkbook, updatePublicationWorkbook } from "./workbook";
 
 const bibName = "publications.bib";
 type IdentityDraft = { name: string; orcid: string; scholarUrl: string; websites: string };
+type PdfReviewRow = { file: File; key: string; note: string; choices: LocalPaper[] };
 type Edit = Parameters<typeof updatePublicationWorkbook>[2];
 type Progress = Awaited<ReturnType<typeof inspectFolderPdfs>>;
-type Result = WorkbookSource & { publications: number; citations: number; reused: number; extracted: number; prepared: boolean };
+type FeedbackArea = "page" | "pdfs" | "analysis";
+type Result = { publications: number; citations: number; reused: number; extracted: number; prepared: boolean };
 
 export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: {
   selection?: InspectedFolder;
   onSelect: (selection: InspectedFolder | undefined) => void;
-  onVisualize: (dataset: WorkbookSource) => void;
+  onVisualize: () => void;
 }) {
   const [identityDraft, setIdentityDraft] = useState<IdentityDraft>();
   const [result, setResult] = useState<Result>();
   const localPicker = useRef<HTMLInputElement>(null);
-  const [review, setReview] = useState<{ source: InspectedFolder; rows: { file: File; key: string; note: string }[] }>();
-  const [pdfFeedback, setPdfFeedback] = useState(false);
+  const attachments = useRef<HTMLDetailsElement>(null);
+  const [missingOnly, setMissingOnly] = useState(false);
+  const [review, setReview] = useState<{ source: InspectedFolder; rows: PdfReviewRow[] }>();
+  const [feedbackArea, setFeedbackArea] = useState<FeedbackArea>("page");
   const [working, setWorking] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [error, setError] = useState<string>();
@@ -40,6 +44,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
   const savedOrcid = selection?.inspection?.orcid ?? "";
   const savedScholar = selection?.inspection?.scholarUrl ?? "";
   const savedWebsites = selection?.inspection?.websites ?? "";
+  const hasSavedIdentity = Boolean(researcher || savedOrcid || savedScholar || savedWebsites);
   const identity = identityDraft ?? { name: researcher, orcid: savedOrcid, scholarUrl: savedScholar, websites: savedWebsites };
   const identityErrors = {
     orcid: isValidOrcid(identity.orcid) ? null : "Enter a valid ORCID (0000-0000-0000-000X) or leave it empty.",
@@ -58,7 +63,8 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
   const analyzed = finished?.analyzed.size ?? 0;
   const priorAnalysis = selection?.current?.data.pdfAnalysis;
   const existingLinks = selection?.inspection?.citationCount ?? 0;
-  const citationStatus = !ready || !entries.length ? "Waiting for publications"
+  const citationStatus = working && feedbackArea === "analysis" ? "In progress"
+    : !ready || !entries.length ? "Waiting for publications"
     : !finished ? "Checking PDFs"
     : priorAnalysis
       ? linked && analyzed === linked && !selection?.bibliography ? "All available PDFs analyzed"
@@ -87,7 +93,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
     if (needsRows && triedBibliography.current === pendingBib) return;
     if (needsRows && pendingBib) triedBibliography.current = pendingBib;
     const snapshot = selection;
-    void perform(needsFile ? "Creating workbook" : "Updating workbook", async (signal) => {
+    void perform("page", needsFile ? "Creating workbook" : "Updating workbook", async (signal) => {
       let current = snapshot;
       if (!current.workbook) {
         const name = "";
@@ -104,7 +110,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
         const stored = await storeWorkbook(current, "prepare", current.bibliography, signal);
         current = { ...stored.next, bibliography: undefined };
         setResult({
-          folder: stored.folder, file: stored.file, publications: stored.analyzed.publications.length,
+          publications: stored.analyzed.publications.length,
           citations: stored.analyzed.citationEdges.length, reused: stored.analyzed.pdfAnalysis?.reused ?? 0,
           extracted: stored.analyzed.pdfAnalysis?.extracted ?? 0, prepared: true
         });
@@ -114,11 +120,11 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
     });
   }, [selection]);
 
-  async function perform(label: string, task: (signal: AbortSignal) => Promise<void>) {
+  async function perform(area: FeedbackArea, label: string, task: (signal: AbortSignal) => Promise<void>) {
     if (pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
-    setPdfFeedback(label.includes("PDF"));
+    setFeedbackArea(area);
     setWorking(label);
     setMessage(undefined);
     setError(undefined);
@@ -134,6 +140,9 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
 
   function resetChoice(next?: InspectedFolder) {
     triedBibliography.current = undefined;
+    setFeedbackArea("page");
+    setMissingOnly(false);
+    setReview(undefined);
     setIdentityDraft(undefined);
     setMessage(undefined);
     setError(undefined);
@@ -155,14 +164,15 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
 
   async function clearStep(edit: Edit, prompt: string) {
     if (!selection || !window.confirm(prompt)) return;
-    await perform("Clearing step", async () => {
+    const area = edit.action === "clear-citations" ? "analysis" : edit.action === "clear-pdfs" ? "pdfs" : "page";
+    await perform(area, "Clearing step", async () => {
       const workbook = await updatePublicationWorkbook(selection.workbook, researcher, edit);
       const clearedBib = edit.action === "clear-bibliography" ? new File([""], bibName, { type: "text/plain" }) : undefined;
       const folder = await writeFiles(selection.folder, clearedBib ? [workbook, clearedBib] : [workbook]);
       const next = await inspectFolder(folder);
       onSelect({ ...next, bibliography: clearedBib ? "" : selection.bibliography });
       setResult(undefined);
-      if (edit.action === "researcher") setIdentityDraft({ name: "", orcid: "", scholarUrl: "", websites: "" });
+      if (edit.action === "researcher") setIdentityDraft(undefined);
       setMessage("Step cleared in the selected folder.");
     });
   }
@@ -173,7 +183,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
     const scholarUrl = identity.scholarUrl.trim();
     const websites = readPdfWebsites(identity.websites);
     if (!selection?.workbook || !name || identityErrors.orcid || identityErrors.scholarUrl || identityErrors.websites) return;
-    await perform("Saving researcher", async () => {
+    await perform("page", "Saving researcher", async () => {
       const previousName = selection.workbook?.name;
       const workbook = await updatePublicationWorkbook(selection.workbook, name, {
         action: "researcher", name, orcid, scholarUrl, websites: websites.websites.join("\n")
@@ -187,7 +197,6 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
       const next = await inspectFolder(folder);
       onSelect({ ...next, bibliography: selection.bibliography });
       setIdentityDraft(undefined);
-      setResult((previous) => previous && { ...previous, file: workbook, folder });
       setMessage("Saved researcher to " + workbook.name + ".");
     });
   }
@@ -203,12 +212,12 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
     }, name, { template: current.workbook, pdfLinksCleared: current.inspection?.pdfLinksCleared });
     signal.throwIfAborted();
     const saved = await writeFiles(folder, [file]);
-    return { next: await inspectFolder(saved), file, analyzed, folder: saved };
+    return { next: await inspectFolder(saved), file, analyzed };
   }
 
   async function updateBibliography(read: () => Promise<string> | string, incremental = false, allowEmpty = false) {
     if (!selection) return;
-    await perform("Saving BibTeX", async () => {
+    await perform("page", "Saving BibTeX", async () => {
       let text = await read();
       const incoming = scanBibliography(text);
       if ((!allowEmpty && !incoming.length) || new Set(incoming.map(({ key }) => key)).size !== incoming.length) {
@@ -236,7 +245,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
 
   async function attachPdf(entry: BibliographyEntry, file: File) {
     if (!selection) return;
-    await perform("Saving PDF", async () => {
+    await perform("pdfs", "Saving PDF", async () => {
       if (!await requestFolderWrite(selection.folder)) throw new Error("Allow folder write access to save the PDF.");
       if (!await isPdf(file)) throw new Error("Choose a valid PDF no larger than 25 MB.");
       const path = await recoveredPdfPath(entry.key);
@@ -260,10 +269,14 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
   const available = localPapers.filter(paper => !finished?.linked.has(paper.key));
   const rows = review && review.source === selection ? review.rows : [];
   const selectedRows = rows.filter(row => row.key);
+  const selectedKeys = new Set(selectedRows.map(row => row.key));
+  const visiblePapers = missingOnly
+    ? entries.filter(entry => !finished?.linked.has(entry.key) && !selectedKeys.has(entry.key))
+    : entries;
 
   async function scanLocalPdfs(files: File[]) {
     if (!selection || !finished || !files.length) return;
-    await perform("Reading local PDFs", async (signal) => {
+    await perform("pdfs", "Reading local PDFs", async (signal) => {
       setReview(undefined);
       const scanned: typeof rows = [];
       const assigned = new Set<string>();
@@ -277,22 +290,24 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
         }
         const body = new FormData();
         body.append("pdf", file);
-        let key = "";
+        let text = "";
         let note = "";
         try {
-          const { text } = await api<{ text: string }>("/api/imports/pdf-first-page", { method: "POST", body, signal });
-          key = matchLocalPdf(text, localPapers);
-          if (!key) note = "No unique match";
-          else if (finished.linked.has(key) || assigned.has(key)) {
-            note = "Already linked or selected";
-            key = "";
-          }
+          text = (await api<{ text: string }>("/api/imports/pdf-first-page", { method: "POST", body, signal })).text;
         } catch {
           signal.throwIfAborted();
           note = "Could not read the first page";
         }
+        const match = matchLocalPdf(text, localPapers, file.name, finished.linked);
+        const choices = match.key ? available : match.candidates;
+        let key = match.key;
+        if (!key) note ||= choices.length ? "No unique match" : "No close match among unlinked papers";
+        else if (finished.linked.has(key) || assigned.has(key)) {
+          note = "Already linked or selected";
+          key = "";
+        }
         if (key) assigned.add(key);
-        scanned.push({ file, key, note });
+        scanned.push({ file, key, note, choices });
       }
       setReview({ source: selection, rows: scanned });
       if (skipped.length) setError("Skipped invalid PDFs or files over 25 MB: " + skipped.join(", "));
@@ -302,7 +317,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
   async function importLocalPdfs() {
     if (!selection?.folder.handle || !selection.workbook || !finished || !selectedRows.length) return;
     const { handle } = selection.folder;
-    await perform("Importing local PDFs", async (signal) => {
+    await perform("pdfs", "Importing local PDFs", async (signal) => {
       if (!await requestFolderWrite(selection.folder)) throw new Error("Allow folder access to copy PDFs.");
       let folder = await readDirectory(handle);
       const used = new Set([...folder.files.keys()].map(path => path.toLowerCase()));
@@ -327,7 +342,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
 
   async function recoverPdfs() {
     if (!selection || !finished) return;
-    await perform("Recovering missing PDFs", async (signal) => {
+    await perform("pdfs", "Recovering missing PDFs", async (signal) => {
       let folder = selection.folder;
       if (!await requestFolderWrite(folder)) throw new Error("Allow folder write access to save recovered PDFs.");
       const missing = entries.filter(entry => !finished.linked.has(entry.key));
@@ -396,7 +411,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
   async function refreshPdfs() {
     if (!selection?.folder.handle) return;
     const handle = selection.folder.handle;
-    await perform("Refreshing folder", async () => {
+    await perform("pdfs", "Refreshing folder", async () => {
       onSelect(await inspectFolder(await readDirectory(handle)));
       setResult(undefined);
     });
@@ -404,7 +419,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
 
   async function useFolderPdfs() {
     if (!selection?.workbook) return;
-    await perform("Restoring PDF discovery", async () => {
+    await perform("pdfs", "Restoring PDF discovery", async () => {
       const file = await updatePublicationWorkbook(selection.workbook, researcher, { action: "discover-pdfs" });
       const folder = await writeFiles(selection.folder, [file]);
       const next = await inspectFolder(folder);
@@ -415,11 +430,11 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
 
   async function runAnalysis(mode: Exclude<CitationMode, "prepare">) {
     if (!selection || !researcher.trim() || !entries.length) return;
-    await perform("Analyzing PDFs", async (signal) => {
+    await perform("analysis", "Analyzing PDFs", async (signal) => {
       const stored = await storeWorkbook(selection, mode, bibliography, signal);
       onSelect({ ...stored.next, bibliography: undefined });
       setResult({
-        folder: stored.folder, file: stored.file, publications: stored.analyzed.publications.length,
+        publications: stored.analyzed.publications.length,
         citations: stored.analyzed.citationEdges.length, reused: stored.analyzed.pdfAnalysis?.reused ?? 0,
         extracted: stored.analyzed.pdfAnalysis?.extracted ?? 0, prepared: false
       });
@@ -436,7 +451,7 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
   return (
     <>
       <header className="hero"><div><h1>Import publications</h1><p>Choose a folder to resume from its workbook or start a new one.</p></div></header>
-      {!pdfFeedback && feedback}
+      {feedbackArea === "page" && feedback}
       <ol className="import-steps">
         <ImportStep title="Choose the local folder" status={multipleWorkbooks ? "Multiple workbooks" : selection ? "Selected" : "Not selected"}>
           <div className="profile-actions">
@@ -477,11 +492,11 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
               {identityErrors.websites && <span className="field-error">{identityErrors.websites}</span>}
             </label>
             <p>ORCID, Google Scholar, and websites are optional. Put one website address per line, up to 5. Recovery uses them to find an open PDF, including PDFs in public WordPress media libraries.</p>
-            {selection.inspection?.researcher && <p>Read from the selected workbook.</p>}
+            {hasSavedIdentity && !identityDraft && <p>Read from the selected workbook.</p>}
             <div className="profile-actions">
               <button type="submit" className="primary-action" disabled={Boolean(working) || !identity.name.trim()
                 || Boolean(identityErrors.orcid || identityErrors.scholarUrl || identityErrors.websites)}>Save researcher</button>
-              {researcher && <button type="button" className="secondary-action" disabled={Boolean(working)}
+              {hasSavedIdentity && <button type="button" className="secondary-action" disabled={Boolean(working)}
                 onClick={() => void clearStep({ action: "researcher", name: "", orcid: "", scholarUrl: "", websites: "" },
                   "Clear the researcher name, ORCID, Google Scholar profile, and websites in this folder’s workbook?")}>Clear researcher</button>}
             </div>
@@ -558,21 +573,34 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
                 "Clear all PDF links and citation results from the workbook? The PDF files stay in the folder."
               )}>Clear PDF links</button>}
             </div>
-            {pdfFeedback && feedback}
+            {feedbackArea === "pdfs" && feedback}
+            {selection.folder.handle && <label className="missing-pdf-filter">
+              <input type="checkbox" checked={missingOnly} disabled={!finished}
+                onChange={event => {
+                  setMissingOnly(event.target.checked);
+                  if (event.target.checked && attachments.current) attachments.current.open = true;
+                }} />
+              Show only missing PDFs and uncertain matches
+            </label>}
             {review && rows.length > 0 && <section className="local-review">
               <h3>Review PDF matches</h3>
-              <p>Check each match or choose a paper. Selected PDFs will be copied to pdfs/ using the year and paper title. Originals stay in place.</p>
-              <ul className="bibtex-publications">{rows.map((row, index) => (
+              <p>For uncertain matches, only close candidates are listed. If the right paper is missing, skip the file and use “Attach or replace individual PDFs” below. Selected PDFs are copied to pdfs/ using the year and paper title. Originals stay in place.</p>
+              {missingOnly && selectedRows.length > 0 && <p role="status">
+                {selectedRows.length} selected for copying. Uncheck the filter to review those matches.
+              </p>}
+              <ul className="bibtex-publications">{rows.map((row, index) => missingOnly && row.key ? null : (
                 <li key={index}>
                   <span>{row.file.name}{!row.key && row.note && <small>{row.note}</small>}</span>
-                  <select aria-label={"Paper for " + row.file.name} value={row.key} disabled={Boolean(working)}
+                  <select aria-label={"Paper for " + row.file.name} value={row.key} disabled={Boolean(working) || !row.choices.length}
                     onChange={event => {
                       const key = event.currentTarget.value;
                       setReview({ ...review, rows: rows.map((item, i) => i === index ? { ...item, key } : item) });
                     }}>
                     <option value="">Skip this file</option>
-                    {available.map(paper => <option key={paper.key} value={paper.key}
-                      disabled={row.key !== paper.key && selectedRows.some(item => item.key === paper.key)}>{paper.title}</option>)}
+                    {row.choices.map(paper => <option key={paper.key} value={paper.key}
+                      disabled={row.key !== paper.key && selectedKeys.has(paper.key)}>
+                      {paper.title} ({paper.key})
+                    </option>)}
                   </select>
                 </li>
               ))}</ul>
@@ -583,9 +611,12 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
                   onClick={() => setReview(undefined)}>Cancel</button>
               </div>
             </section>}
-            {selection.folder.handle && <details>
+            {selection.folder.handle && <details ref={attachments}>
               <summary>Attach or replace individual PDFs</summary>
-              <ul className="bibtex-publications pdf-attachments">{entries.map((entry) => {
+              {missingOnly && finished && !visiblePapers.length && <p role="status">
+                {selectedRows.length ? "Every paper has a linked or selected PDF." : "All papers have linked PDFs."}
+              </p>}
+              <ul className="bibtex-publications pdf-attachments">{visiblePapers.map((entry) => {
                 const path = finished?.linked.get(entry.key);
                 const title = papers.get(entry.key)?.title ?? entry.title;
                 return <li key={entry.key}>
@@ -611,12 +642,13 @@ export function PublicationMapImportPanel({ selection, onSelect, onVisualize }: 
                 onClick={() => void clearStep({ action: "clear-citations" }, "Clear all citation links and cached PDF analysis from the workbook?")}>Clear citation analysis</button>}
             </div>
           </>}
+          {feedbackArea === "analysis" && feedback}
           {result && (
             <div className="map-analysis-result">
               <p role="status">{result.prepared ? result.publications + " publications prepared."
                 : result.citations + " citation links. Read " + result.extracted + " PDFs and reused " + result.reused + " cached PDFs."}</p>
               <div className="profile-actions">
-                <button type="button" className="primary-action" disabled={Boolean(working)} onClick={() => onVisualize(result)}>Open workbook in visualization</button>
+                <button type="button" className="primary-action" disabled={Boolean(working)} onClick={onVisualize}>Open workbook in visualization</button>
               </div>
             </div>
           )}

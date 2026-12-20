@@ -101,7 +101,35 @@ textarea {
 }
 
 .empty-visualization h1 {
+  max-width: 100%;
   font-size: clamp(2rem, 5vw, 4rem);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.workbook-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 28px;
+  margin-top: 8px;
+}
+
+.workbook-actions :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.workbook-actions :is(button, a):hover {
+  color: var(--ink);
 }
 
 @media (max-width: 760px) {
@@ -533,6 +561,24 @@ code {
   gap: 6px;
 }
 
+.product-shell:has(.publication-map[data-theme="dark"]) {
+  background: #101f27;
+  color: #edf5f6;
+}
+.product-shell:has(.publication-map[data-theme="dark"]) .product-header {
+  --ink: #edf5f6;
+  --muted: #b6cbd2;
+  --line: #34505b;
+  --green: #7adecc;
+  background: #192f39;
+}
+.visualization-source:has(~ .publication-map[data-theme="dark"]) > :is(.source-picker, button) {
+  --ink: #edf5f6;
+  --panel: #192f39;
+}
+.visualization-source:has(~ .publication-map[data-theme="dark"]) .secondary-action { border-color: #53717b; }
+.visualization-source:has(~ .publication-map[data-theme="dark"]) > .primary-action { color: #192f39; background: #7adecc; border-color: #7adecc; }
+
 .visualization-source {
   display: flex;
   flex-wrap: wrap;
@@ -772,6 +818,26 @@ select {
 }
 
 .import-step input[hidden] { display: none; }
+.missing-pdf-filter {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  margin: 14px 0;
+  min-height: 28px;
+  color: var(--ink);
+  font-size: .94rem;
+  cursor: pointer;
+}
+.missing-pdf-filter input {
+  flex: none;
+  width: 17px;
+  min-height: 17px;
+  height: 17px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--green);
+  cursor: pointer;
+}
 .local-review { margin: 18px 0; }
 .local-review small { display: block; color: var(--muted); }
 .local-review .bibtex-publications li {
@@ -797,14 +863,17 @@ select {
 .map-export header button { border: 0; background: none; display: grid; padding: 6px; cursor: pointer; color: inherit; }
 .map-export h2 { font-size: 1.5rem; margin: 0; }
 .map-export section { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 18px; }
-.map-export h3 { font-size: 1.05rem; margin: 0 0 10px; }
-.map-export p, .map-export [role="status"] { font-size: .92rem; color: #485851; line-height: 1.45; margin: 6px 0 12px; }
+.map-export p { font-size: .92rem; color: #485851; line-height: 1.45; margin: 6px 0 12px; }
 .map-export .form-error { color: var(--red); }
 .map-export label { display: flex; align-items: center; gap: 8px; font-size: .94rem; font-weight: 600; }
-.map-export input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var(--green); }
-.map-export input[type="url"], .map-export textarea {
+.map-export .pdf-choice { display: grid; gap: 9px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 9px; }
+.map-export .pdf-choice legend { font-weight: 650; font-size: .9rem; padding: 0 5px; }
+.map-export .pdf-choice label { cursor: pointer; font-weight: 500; }
+.map-export .pdf-choice label:has(:disabled) { color: var(--muted); cursor: default; }
+.map-export input[type="radio"] { min-height: 0; width: 17px; height: 17px; flex: none; margin: 0; accent-color: var(--green); }
+.map-export code { overflow-wrap: anywhere; }
+.map-export a { color: var(--green); }
+.map-export input[type="url"] {
   display: block; width: 100%; padding: 10px; margin: 6px 0 0; border: 1px solid var(--line); border-radius: 7px;
 }
-.map-export textarea { resize: vertical; font: 13px/1.45 monospace; margin-bottom: 12px; }
 .map-export button:disabled { opacity: .55; cursor: default; }
-.map-export [role="status"]:not(:empty) { display: block; margin-bottom: 0; }

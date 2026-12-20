@@ -32,3 +32,30 @@ it("writes an Instructions sheet for manual workbook edits", async () => {
   const inspection = await inspectPublicationWorkbook(rewritten);
   expect(inspection.websites).toBe("https://example.com/\nhttps://blog.example.com/notes");
 }, 20_000);
+
+it("resumes valid publications and links independently of incomplete rows", async () => {
+  const { default: ExcelJS } = await import("exceljs");
+  const workbook = new ExcelJS.Workbook();
+  const profile = workbook.addWorksheet("Profile");
+  profile.addRows([["field", "value"], ["orcid", "0000-0002-1825-0097"]]);
+  workbook.addWorksheet("Publications").addRows([
+    ["bibtex_key", "title", "authors", "year", "publication_type", "pdf_path", "page_count", "total_citations"],
+    ["older", "Early work", "Ada", 1842, "journal", "pdfs/early.pdf", "unknown", "N/A"],
+    ["newer", "Later work", "Ada", 1843, "journal"],
+    ["partial", "Incomplete work"]
+  ]);
+  workbook.addWorksheet("Citation links").addRows([
+    ["citing_key", "cited_key"], ["newer", "older"], ["partial", "older"]
+  ]);
+  const file = new File([new Uint8Array(await workbook.xlsx.writeBuffer())], "Existing.xlsx");
+  const result = await inspectPublicationWorkbook(file, { allowPartial: true });
+  expect(result).toMatchObject({ researcher: "", orcid: "0000-0002-1825-0097", scholarUrl: "", websites: "", citationCount: 1 });
+  expect(result.data?.researcher.name).toBe("");
+  expect(result.data?.publications.map(paper => paper.id)).toEqual(["older", "newer"]);
+  expect(result.data?.publications[0].files.pdf).toBe("pdfs/early.pdf");
+  expect(result.data?.publications[0].page_count).toBeUndefined();
+  expect(result.data?.publications[0].total_citations).toBeNull();
+  expect(result.data?.citationEdges[0]).toMatchObject({ source_publication_id: "newer", target_publication_id: "older" });
+  expect(result.error).toContain("Skipped 2");
+  expect((await inspectPublicationWorkbook(file)).data).toBeUndefined();
+}, 20000);

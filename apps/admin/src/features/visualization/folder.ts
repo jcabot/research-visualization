@@ -40,6 +40,19 @@ export function directoryPicker() {
   }).showDirectoryPicker;
 }
 
+export async function choosePdfFolder(): Promise<DatasetFolder> {
+  const pick = directoryPicker();
+  if (pick) return readDirectory(await pick.call(window, { mode: "read" }));
+  const input = document.createElement("input");
+  input.type = "file";
+  input.setAttribute("webkitdirectory", "");
+  return new Promise((resolve, reject) => {
+    input.onchange = () => resolve(folderFromFiles(Array.from(input.files ?? [])));
+    input.oncancel = () => reject(new DOMException("Folder selection cancelled", "AbortError"));
+    input.click();
+  });
+}
+
 export async function readDirectory(handle: DirectoryHandle): Promise<DatasetFolder> {
   const files = new Map<string, File>();
   async function visit(directory: DirectoryHandle, prefix: string) {
@@ -66,21 +79,21 @@ export function folderFromFiles(files: readonly File[]): DatasetFolder {
   return { name, files: paths };
 }
 
-export async function inspectFolder(folder: DatasetFolder): Promise<InspectedFolder> {
+export async function inspectFolder(folder: DatasetFolder, options?: { workbookOnly?: boolean }): Promise<InspectedFolder> {
   const workbooks = workbooksIn(folder);
   if (workbooks.length > 1) return { folder, workbooks, missing: [] };
   const [workbook] = workbooks;
   const bibName = folder.files.has("publications.bib") ? "publications.bib"
     : [...folder.files.keys()].find((name) => !name.includes("/") && /\.bib$/i.test(name));
   const bib = bibName ? folder.files.get(bibName) : undefined;
-  const bibliography = await bib?.text();
+  const bibliography = options?.workbookOnly ? undefined : await bib?.text();
   if (bib && bibName !== "publications.bib") folder = withSourceFile(folder, "publications.bib", bib);
   let current: FolderDataset | undefined;
   let inspection: WorkbookInspection | undefined;
   let workbookError: string | undefined;
   if (workbook) {
     try {
-      inspection = await inspectPublicationWorkbook(workbook);
+      inspection = await inspectPublicationWorkbook(workbook, { allowPartial: true });
       if (inspection.data) current = { folder, filename: workbook.name, data: inspection.data };
       workbookError = inspection.error;
     } catch (error) {

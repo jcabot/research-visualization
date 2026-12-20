@@ -1,8 +1,26 @@
 // Publication Map renderer supplied in publication-map.zip, scoped to this mount.
-export function mountPublicationMap(root, publications, settings) {
+export function mountPublicationMap(root, publications, settings, onAppearanceChange) {
   const document = root.ownerDocument;
   const window = document.defaultView;
   const listeners = new window.AbortController();
+
+  const palette = root.querySelector("#palette");
+  const modes = root.querySelectorAll("[data-mode]");
+  const appearance = settings.appearance ?? root.host.dataset;
+  palette.value = appearance.palette || "atlas";
+  function applyAppearance(theme) {
+    root.host.dataset.theme = theme;
+    root.host.dataset.palette = palette.value;
+    for (const button of modes) {
+      button.setAttribute("aria-pressed", String(button.dataset.mode === theme));
+    }
+    onAppearanceChange?.({ theme, palette: palette.value });
+  }
+  for (const button of modes) {
+    button.addEventListener("click", () => applyAppearance(button.dataset.mode));
+  }
+  palette.addEventListener("change", () => applyAppearance(root.host.dataset.theme));
+  applyAppearance(appearance.theme || "dark");
 
   const types = [
     { key: "Book", label: "Books", color: "var(--book)" },
@@ -23,11 +41,9 @@ export function mountPublicationMap(root, publications, settings) {
   let eigenvectors;
   let clusterGroups = [];
   let clusterByPaper = new Map();
-  const hasTotals = publications.some(paper => paper.citations !== null);
   const portfolioCount = paper => citing.get(paper.id).length;
-  const rank = paper => hasTotals ? paper.citations ?? -1 : portfolioCount(paper);
   function compareCitations(a, b) {
-    return rank(b) - rank(a) || b.year - a.year;
+    return portfolioCount(b) - portfolioCount(a) || b.year - a.year;
   }
   const mostCited = [...publications].sort(compareCitations);
   const enabledTypes = new Set(types.map(type => type.key));
@@ -40,19 +56,16 @@ export function mountPublicationMap(root, publications, settings) {
   const lastYear = Math.max(...publications.map(paper => paper.year));
   function yearX(year, clustered = false) {
     let start = 48;
-    if (clustered) start = clusterGroups.some(group => group.labelLines.length > 1) ? 278 : 160;
+    if (clustered) start = clusterGroups.some(group => group.label.length > 13) ? 278 : 160;
     if (firstYear === lastYear) return (start + 972) / 2;
     return start + (year - firstYear) * (972 - start) / (lastYear - firstYear);
   }
-  const maxCitations = mostCited[0].citations ?? 0;
   const maxPortfolio = Math.max(...publications.map(portfolioCount));
-  const maxRank = hasTotals ? maxCitations : maxPortfolio;
-  const radius = paper => Math.sqrt(3.6 ** 2 + (19 ** 2 - 3.6 ** 2) * Math.max(0, rank(paper)) / (maxRank || 1));
+  const radius = paper => Math.sqrt(3.6 ** 2 + (19 ** 2 - 3.6 ** 2) * portfolioCount(paper) / (maxPortfolio || 1));
   const number = new Intl.NumberFormat("en");
   function citationText(paper) {
-    if (paper.citations !== null) return `${number.format(paper.citations)} ${paper.citations === 1 ? "citation" : "citations"}`;
     const count = portfolioCount(paper);
-    return (hasTotals ? "Total not recorded · " : "") + `Cited by ${count} ${count === 1 ? "paper" : "papers"} here`;
+    return `Cited by ${count} ${count === 1 ? "paper" : "papers"} here`;
   }
   const graph = root.querySelector("#graph");
   const plot = root.querySelector("#plot");
@@ -65,6 +78,7 @@ export function mountPublicationMap(root, publications, settings) {
   const sidebar = root.querySelector("#sidebar");
   const timeline = root.querySelector("#timeline");
   const clusterLayer = root.querySelector("#clusters");
+  const clusterGuides = [];
   const hubLabels = root.querySelector("#hub-labels");
   const timelineToggle = root.querySelector("#timeline-layout");
   const clusterToggle = root.querySelector("#cluster-layout");
@@ -77,10 +91,8 @@ export function mountPublicationMap(root, publications, settings) {
   clusterCount.value = Math.min(Number(clusterCount.value), Number(clusterCount.max));
   clusterCountOutput.value = clusterCount.value;
   const layoutReset = root.querySelector("#reset-layout");
-  const totalRange = setupRange("total", maxCitations);
   const portfolioRange = setupRange("portfolio", maxPortfolio);
-  root.querySelector("#size-help").textContent = maxRank === 0 ? "" : hasTotals
-    ? "Size reflects total citations. " : "Size reflects citing papers in this portfolio. ";
+  root.querySelector("#size-help").textContent = maxPortfolio ? "Size reflects citing papers in this portfolio. " : "";
   const citationReset = root.querySelector("#clear-citation-filters");
   const incidentLinks = new Map(publications.map(paper => [paper.id, []]));
   for (const edge of citationLinks) {
@@ -95,7 +107,7 @@ export function mountPublicationMap(root, publications, settings) {
   let matches = publications;
   let visibleIds = new Set(byId.keys());
   let selected = null;
-  let focused = false;
+  let forward = null;
   let tabStop = null;
   let zoom = 1;
   let viewX = 0;
@@ -377,6 +389,61 @@ export function mountPublicationMap(root, publications, settings) {
   }
 
 
+  // Rank phrases by how many different papers use them and how specific they
+  // are to this community. Count each phrase at most once per publication.
+  function communityNames(groups) {
+    const stop = new Set(("a an the and or of in for on to with by from is are as at into using via through toward towards " +
+      "how what why do does can we our its their between across more new based study case approach analysis " +
+      "de la le les des du et en un une el los las para del").split(" "));
+    const totals = new Map();
+    const phrases = new Map(publications.map(paper => {
+      const terms = new Map();
+      for (const text of [paper.title, ...(paper.keywords || "").split(/[,;]/)]) {
+        const words = text.match(/[\p{L}\p{N}]+(?:[-‐‑][\p{L}\p{N}]+)*|[^\s]/gu) ?? [];
+        let run = [];
+        for (const word of words) {
+          if (!/^\p{L}[\p{L}\p{N}]/u.test(word) || stop.has(word.toLowerCase())) {
+            run = [];
+            continue;
+          }
+          run = [...run.slice(-2), word];
+          for (let i = 0; i < run.length; i++) {
+            const phrase = run.slice(i).join(" ");
+            if (phrase.length <= 42) terms.set(phrase.toLowerCase(), phrase);
+          }
+        }
+      }
+      for (const key of terms.keys()) totals.set(key, (totals.get(key) ?? 0) + 1);
+      return [paper.id, terms];
+    }));
+    const used = new Set();
+    return groups.map(ids => {
+      const candidates = new Map();
+      for (const id of ids) {
+        for (const [key, phrase] of phrases.get(id)) {
+          if (used.has(key)) continue;
+          if (!candidates.has(key)) candidates.set(key, { phrase, count: 0 });
+          candidates.get(key).count++;
+        }
+      }
+      for (const [key, candidate] of candidates) {
+        const specificity = Math.log(1 + publications.length / totals.get(key));
+        const words = key.split(" ").length;
+        // Prefer shared phrases, but avoid letting two near-identical titles
+        // override a topic represented throughout a larger group.
+        const phraseWeight = words === 1 ? 1 : words === 2 ? 2.2 : 2.4;
+        const weight = candidate.count < 3 && ids.length > 6 ? Math.sqrt(phraseWeight) : phraseWeight;
+        candidate.score = candidate.count * specificity * weight;
+      }
+      const ranked = [...candidates.values()].sort((a, b) =>
+        Number(b.count > 1) - Number(a.count > 1) || b.score - a.score);
+      const best = ranked[0]?.phrase;
+      if (!best) return null;
+      used.add(best.toLowerCase());
+      return best[0].toUpperCase() + best.slice(1);
+    });
+  }
+
   function loadPartition(key) {
     if (!partitionCache.has(key)) {
       const useKMeans = clusterAlgorithm.value === "kmeans";
@@ -391,13 +458,12 @@ export function mountPublicationMap(root, publications, settings) {
             .filter(ids => linkedIds.has(ids[0]));
         }
       }
-      const groups = partition
-        .sort((a, b) => b.length - a.length || Math.min(...a) - Math.min(...b))
-        .map((papers, index) => {
-          const customName = useKMeans ? settings.kmeans_labels?.[k]?.[index]?.trim() : null;
-          const label = customName || `${useKMeans ? "Cluster" : "Community"} ${index + 1}`;
-          return { papers, label, labelLines: wrapLabel(label), unlinked: false };
-        });
+      partition.sort((a, b) => b.length - a.length || Math.min(...a) - Math.min(...b));
+      const names = useKMeans ? settings.kmeans_labels?.[k] : communityNames(partition);
+      const groups = partition.map((papers, index) => {
+        const label = names?.[index]?.trim() || `${useKMeans ? "Cluster" : "Community"} ${index + 1}`;
+        return { papers, label, labelLines: wrapLabel(label), unlinked: false };
+      });
       if (unlinked.length) groups.push({
         papers: unlinked, label: "Unlinked papers", labelLines: ["Unlinked papers"], unlinked: true
       });
@@ -411,9 +477,9 @@ export function mountPublicationMap(root, publications, settings) {
 
   function wrapLabel(label) {
     const lines = [];
-    for (const word of label.split(/\s+/).flatMap(word => word.match(/.{1,28}/gu) ?? [])) {
+    for (const word of label.split(/\s+/).flatMap(word => word.match(/.{1,24}/gu) ?? [])) {
       const last = lines.at(-1);
-      if (last && last.length + word.length < 28) lines[lines.length - 1] = `${last} ${word}`;
+      if (last && last.length + word.length < 24) lines[lines.length - 1] = `${last} ${word}`;
       else lines.push(word);
     }
     return lines;
@@ -440,11 +506,22 @@ export function mountPublicationMap(root, publications, settings) {
     });
   }
 
+  function updateClusterGuides() {
+    // Filtering changes visibility, not membership or the positions of the other groups.
+    for (const { group, box, label, count } of clusterGuides) {
+      const shown = group.papers.filter(id => visibleIds.has(id)).length;
+      box.toggleAttribute("hidden", !shown);
+      label.toggleAttribute("hidden", !shown);
+      count.textContent = ` · ${shown}`;
+    }
+  }
+
   function renderLayoutGuides(layout) {
     const withYears = timelineToggle.checked;
     const withClusters = clusterToggle.checked;
     timeline.replaceChildren();
     clusterLayer.replaceChildren();
+    clusterGuides.length = 0;
     if (withYears) {
       const step = Math.max(1, Math.ceil((lastYear - firstYear) / 11));
       for (let year = firstYear; year <= lastYear; year += step) {
@@ -456,28 +533,31 @@ export function mountPublicationMap(root, publications, settings) {
     if (withClusters) {
       for (const [index, region] of clusterRegions(withYears).entries()) {
         const group = clusterGroups[index];
-        clusterLayer.append(svg("rect", {
+        const box = svg("rect", {
           x: region.x, y: region.y, width: region.w, height: region.h, rx: 7,
           class: group.unlinked ? "cluster-region unlinked" : "cluster-region",
           "data-cluster": index
-        }));
+        });
         const x = region.x + 11;
         const lineHeight = 14;
         const lastLine = group.labelLines.length - 1;
         const y = withYears ? region.y + region.h / 2 + 4 - lastLine * lineHeight / 2 : region.y + 20;
         const label = svg("text", { x, y, class: "cluster-label" });
         for (const [row, line] of group.labelLines.entries()) {
-          const count = row === lastLine ? ` · ${group.papers.length}` : "";
-          label.append(svg("tspan", { x, dy: row ? lineHeight : 0 }, `${row ? " " : ""}${line}${count}`));
+          label.append(svg("tspan", { x, dy: row ? lineHeight : 0 }, `${row ? " " : ""}${line}`));
         }
-        clusterLayer.append(label);
+        const count = svg("tspan", {});
+        label.append(count);
+        clusterLayer.append(box, label);
+        clusterGuides.push({ group, box, label, count });
       }
+      updateClusterGuides();
     }
     clusterMethod.hidden = !withClusters;
     if (withClusters) {
       clusterMethod.textContent = clusterAlgorithm.value === "kmeans"
         ? `K-means forms ${clusterCount.value} clusters from a spectral embedding of the citation graph. Unlinked papers share a display area.`
-        : "Louvain groups publications by citation links within this portfolio. Unlinked papers share a display area.";
+        : "Louvain groups papers by internal links. Topic names come from titles and keywords. Counts reflect visible papers.";
     }
     graph.dataset.layout = layout;
   }
@@ -694,7 +774,7 @@ export function mountPublicationMap(root, publications, settings) {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const distance = Math.hypot(dx, dy);
-    if (distance < from.r + to.r + 6) {
+    if (distance < from.r + to.r + 15) {
       const reach = Math.max(from.r, to.r) + 30;
       const side = from.y < plotTop + reach ? 1 : -1;
       const startY = from.y + side * (from.r + 1) * 0.8;
@@ -794,9 +874,6 @@ export function mountPublicationMap(root, publications, settings) {
       node.addEventListener("click", event => {
         if (suppressClick && event.detail > 0) return;
         selectPaper(paper.id);
-        if (event.pointerType === "touch" && matchMedia("(max-width: 1050px)").matches) {
-          sidebar.scrollIntoView({ block: "nearest" });
-        }
       });
       node.addEventListener("keydown", event => handleNodeKey(event, paper.id));
       nodeElements.set(paper.id, node);
@@ -820,7 +897,7 @@ export function mountPublicationMap(root, publications, settings) {
   function handleNodeKey(event, id) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      selectPaper(id);
+      if (!event.repeat) selectPaper(id);
       return;
     }
     if (event.key === "Escape") {
@@ -878,10 +955,8 @@ export function mountPublicationMap(root, publications, settings) {
     const track = lower.parentElement;
     const output = root.querySelector(`#${key}-output`);
     if (!maximum) {
-      const message = key === "portfolio" ? "No links in this portfolio"
-        : !hasTotals ? "No totals recorded in the workbook" : "All recorded totals are zero";
       track.parentElement.hidden = true;
-      track.parentElement.after(html("p", "range-note", message));
+      track.parentElement.after(html("p", "range-note", "No links in this portfolio"));
     }
     function show() {
       const low = lower.valueAsNumber;
@@ -927,34 +1002,30 @@ export function mountPublicationMap(root, publications, settings) {
 
   function update() {
     const term = search.value.trim().toLocaleLowerCase();
-    const [minTotal, maxTotal] = totalRange.values();
     const [minPortfolio, maxPortfolio] = portfolioRange.values();
-    citationReset.disabled = !totalRange.active() && !portfolioRange.active();
+    citationReset.disabled = !portfolioRange.active();
     matches = publications.filter(paper => {
-      const portfolioCount = citing.get(paper.id).length;
-      const totalMatches = paper.citations === null ? !totalRange.active()
-        : paper.citations >= minTotal && paper.citations <= maxTotal;
-      return enabledTypes.has(paper.kind) && totalMatches &&
-        portfolioCount >= minPortfolio && portfolioCount <= maxPortfolio &&
+      const count = portfolioCount(paper);
+      return enabledTypes.has(paper.kind) && count >= minPortfolio && count <= maxPortfolio &&
         `${paper.title} ${paper.authors} ${paper.year} ${paper.venue} ${paper.keywords} ${paper.format}`.toLocaleLowerCase().includes(term);
     });
-    const highlight = selected !== null && matches.some(paper => paper.id === selected);
-    if (!highlight) focused = false;
-    const adjacent = new Set(highlight ? [selected, ...byId.get(selected).refs, ...citing.get(selected)] : []);
-    visibleIds = new Set(matches.filter(paper => !focused || adjacent.has(paper.id)).map(paper => paper.id));
+    visibleIds = new Set(matches.map(paper => paper.id));
+    updateClusterGuides();
+    const highlight = visibleIds.has(selected);
+    const highlighted = forward ?? new Set(highlight ? [selected, ...byId.get(selected).refs, ...citing.get(selected)] : []);
     for (const [id, node] of nodeElements) {
       node.toggleAttribute("hidden", !visibleIds.has(id));
       node.classList.toggle("selected", id === selected);
-      node.classList.toggle("muted", highlight && !adjacent.has(id));
+      node.classList.toggle("muted", highlight && !highlighted.has(id));
       node.setAttribute("aria-pressed", String(id === selected));
     }
     for (const [id, label] of hubLabelElements) {
-      label.toggleAttribute("hidden", !visibleIds.has(id) || (highlight && !adjacent.has(id)));
+      label.toggleAttribute("hidden", !visibleIds.has(id) || (highlight && !highlighted.has(id)));
     }
     let visibleLinks = 0;
     for (const edge of citationLinks) {
       const visible = visibleIds.has(edge.source) && visibleIds.has(edge.target);
-      const active = selected === edge.source || selected === edge.target;
+      const active = highlight && (forward ? forward.has(edge.source) : selected === edge.source || selected === edge.target);
       if (visible) visibleLinks++;
       edge.element.toggleAttribute("hidden", !visible);
       edge.element.classList.toggle("active", active);
@@ -966,14 +1037,29 @@ export function mountPublicationMap(root, publications, settings) {
     const empty = root.querySelector("#empty-graph");
     empty.hidden = visibleIds.size > 0;
     root.querySelector("#visible-count").textContent = `${visibleIds.size} of ${publications.length} publications · ${visibleLinks} links`;
+    root.querySelector("#selection-help").textContent = !highlight
+      ? "Select a node for direct links, select it again to trace forward, or drag to rearrange."
+      : forward
+        ? "Forward network. Select the same node again for direct links."
+        : "Select the same node again to follow all outgoing arrows.";
     tooltip.hidden = true;
     renderSidebar();
   }
 
+  function traceForward(start) {
+    // Set iteration visits newly added papers once, even with cycles and converging paths.
+    const reached = new Set([start]);
+    for (const id of reached) {
+      for (const next of citing.get(id)) reached.add(next);
+    }
+    return reached;
+  }
+
   function selectPaper(id, fromSidebar = false) {
+    forward = id !== null && id === selected && !fromSidebar && !forward ? traceForward(id) : null;
     selected = id;
-    if (id !== null && matches.some(paper => paper.id === id)) {
-      panToPaper(id);
+    if (visibleIds.has(id)) {
+      if (fromSidebar) panToPaper(id);
       moveTabStop(id);
     }
     update();
@@ -1007,6 +1093,16 @@ export function mountPublicationMap(root, publications, settings) {
 
   const bibtexUrls = new Map();
 
+  function pdfDownload(paper) {
+    const pdf = html("a", "control", "Download PDF");
+    pdf.href = /^https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/[^?#]+$/.test(paper.pdf_url)
+      ? paper.pdf_url + "?raw=1" : paper.pdf_url;
+    pdf.download = `${paper.download_stem}.pdf`;
+    pdf.target = "_blank";
+    pdf.rel = "noopener noreferrer";
+    return pdf;
+  }
+
   function bibtexUrl(paper) {
     if (!bibtexUrls.has(paper.id)) {
       bibtexUrls.set(paper.id, URL.createObjectURL(new Blob([paper.bibtex], { type: "application/x-bibtex;charset=utf-8" })));
@@ -1018,7 +1114,7 @@ export function mountPublicationMap(root, publications, settings) {
     sidebar.setAttribute("aria-label", selected === null ? "Publication search results" : "Publication card");
     if (selected === null) {
       const browsing = search.value.trim() || enabledTypes.size !== types.length || !citationReset.disabled;
-      const summary = !maxRank ? "Recent publications" : hasTotals ? "Most cited publications" : "Most cited in this portfolio";
+      const summary = maxPortfolio ? "Most cited in this portfolio" : "Recent publications";
       const heading = html("h2", "summary-title", browsing ? "Matching publications" : summary);
       heading.tabIndex = -1;
       const intro = html("p", "panel-intro", browsing
@@ -1044,40 +1140,55 @@ export function mountPublicationMap(root, publications, settings) {
       metadata.append(document.createTextNode(` · ${clusterGroups[clusterByPaper.get(paper.id)].label}`));
     }
     const counts = html("dl", "counts");
-    for (const [label, count] of [["Total citations", paper.citations], ["Cited here by", related.length], ["References here", paper.refs.length]]) {
+    for (const [label, count] of [["Cited here by", related.length], ["References here", paper.refs.length]]) {
       const group = html("div");
-      group.append(html("dt", "", label), html("dd", "", count === null ? "Not recorded" : number.format(count)));
+      group.append(html("dt", "", label), html("dd", "", number.format(count)));
       counts.append(group);
     }
     const actions = html("div", "actions");
     const bibtex = html("a", "control primary", "Download BibTeX");
     bibtex.href = bibtexUrl(paper);
     bibtex.download = `${paper.download_stem}.bibtex`;
-    const pdf = html("a", "control primary", "Download PDF");
-    const focus = html("button", "control", focused ? "Show all matches" : "Show direct links");
-    focus.type = "button";
-    focus.id = "focus-links";
-    focus.disabled = !visibleIds.has(selected);
-    focus.setAttribute("aria-pressed", String(focused));
-    focus.addEventListener("click", () => {
-      focused = !focused;
-      if (focused) setZoom(1);
-      update();
-      root.querySelector("#focus-links").focus();
-    });
     actions.append(bibtex);
     if (paper.pdf_url) {
-      pdf.href = paper.pdf_url;
-      pdf.download = `${paper.download_stem}.pdf`;
-      pdf.target = "_blank";
-      pdf.rel = "noopener noreferrer";
-      actions.append(pdf);
+      const open = html("a", "control primary", "Open PDF");
+      open.href = paper.pdf_url;
+      open.target = "_blank";
+      open.rel = "noopener noreferrer";
+      actions.append(open, pdfDownload(paper));
+    } else if (settings.requestPdfs && settings.missingPdfIds.has(paper.id)) {
+      const download = html("button", "control", "Download PDF");
+      download.type = "button";
+      const help = html("p", "pdf-help", "Choose the workbook’s folder when prompted to access linked PDFs.");
+      help.setAttribute("role", "status");
+      download.addEventListener("click", async () => {
+        download.disabled = true;
+        try {
+          const urls = await settings.requestPdfs(paper.id);
+          if (listeners.signal.aborted) return;
+          for (const item of publications) item.pdf_url = urls[item.id];
+          renderSidebar();
+          pdfDownload(paper).click();
+        } catch (error) {
+          if (error.name !== "AbortError") {
+            help.textContent = "Could not read the linked PDF. Choose the folder containing the workbook and its PDFs.";
+          }
+        } finally {
+          download.disabled = false;
+        }
+      });
+      actions.append(download, help);
+    } else if (settings.requestPdfs) {
+      actions.append(html("p", "pdf-help", "No PDF is linked to this paper."));
     }
-    actions.append(focus);
-    const references = relatedList("References in this portfolio", paper.refs, "This paper has no references within the portfolio.", "paper-references", true);
-    const citedBy = relatedList("Papers citing this one", related, "No paper in the portfolio cites this publication.", "paper-citing", true);
-    const outside = focus.disabled ? [html("p", "details-empty", "This publication is outside the current filters.")] : [];
-    sidebar.replaceChildren(top, title, metadata, counts, ...outside, actions, references, citedBy);
+    const outside = !visibleIds.has(selected) ? [html("p", "details-empty", "This publication is outside the current filters.")] : [];
+    const lists = forward
+      ? [relatedList("Forward network", [...forward].filter(id => id !== selected), "No outgoing links from this paper.", "paper-forward", true)]
+      : [
+          relatedList("References in this portfolio", paper.refs, "This paper has no references within the portfolio.", "paper-references", true),
+          relatedList("Papers citing this one", related, "No paper in the portfolio cites this publication.", "paper-citing", true)
+        ];
+    sidebar.replaceChildren(top, title, metadata, counts, ...outside, actions, ...lists);
   }
 
   function setView() {
@@ -1191,27 +1302,16 @@ export function mountPublicationMap(root, publications, settings) {
     control.addEventListener("change", applyLayout);
   }
   clusterCount.addEventListener("input", () => { clusterCountOutput.value = clusterCount.value; });
-  search.addEventListener("input", () => {
-    selected = null;
-    focused = false;
-    update();
-  });
+  search.addEventListener("input", () => selectPaper(null));
   citationReset.addEventListener("click", () => {
-    totalRange.reset();
     portfolioRange.reset();
     update();
-    (maxCitations ? totalRange : portfolioRange).lower.focus();
+    portfolioRange.lower.focus();
   });
   const title = settings.title?.trim() || "Research publication map";
   root.querySelector("#map-title").textContent = title;
   root.querySelector("#map-subtitle").textContent = settings.subtitle ??
     (firstYear === lastYear ? String(firstYear) : `Publications from ${firstYear} to ${lastYear}`);
-  const provenance = [settings.citation_source, settings.citation_as_of].filter(Boolean).join(" · ");
-  if (hasTotals && provenance) {
-    const note = root.querySelector("#citation-source");
-    note.textContent = `Total citation counts · ${provenance}`;
-    note.hidden = false;
-  }
   root.querySelector("#corpus-total").textContent = number.format(publications.length);
   root.querySelector("#edge-total").textContent = number.format(citationLinks.length);
   placeNodes();

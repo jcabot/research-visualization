@@ -1,6 +1,7 @@
 import type { VisualizationData } from "@research-vis/schema";
 
 import { readPublicationWorkbook, type WorkbookSource } from "./workbook";
+import type { DatasetFolder } from "./folder";
 
 function withPdfLinks(
   data: VisualizationData,
@@ -19,7 +20,7 @@ function withPdfLinks(
   };
 }
 
-export async function loadVisualizationData({ folder, file }: WorkbookSource, signal: AbortSignal): Promise<VisualizationData> {
+export async function loadVisualizationData({ folder, file }: WorkbookSource, signal: AbortSignal) {
   const data = await readPublicationWorkbook(file);
   signal.throwIfAborted();
   const filename = file.name.replace(/\.xlsx$/i, ".json");
@@ -29,7 +30,12 @@ export async function loadVisualizationData({ folder, file }: WorkbookSource, si
     for (const url of objectUrls.values()) URL.revokeObjectURL(url);
   }, { once: true });
 
-  return withPdfLinks(data, (pdf, publicationId) => {
+  function resolvePdfs(directory: DatasetFolder) {
+    signal.throwIfAborted();
+    return withPdfLinks(data, (pdf, publicationId) => resolvePdf(directory, pdf, publicationId));
+  }
+
+  function resolvePdf(folder: DatasetFolder, pdf: string, publicationId: string) {
     const remote = httpUrl(pdf);
     if (remote) return remote.href;
 
@@ -54,7 +60,18 @@ export async function loadVisualizationData({ folder, file }: WorkbookSource, si
     const url = URL.createObjectURL(new Blob([file], { type: "application/pdf" }));
     objectUrls.set(file, url);
     return url;
+  }
+
+  const resolved = resolvePdfs(folder);
+  // Keep the original references separate from the browser's temporary blob URLs.
+  const pdfReferences = new Map<number, string>();
+  const missingPdfIds = new Set<number>();
+  data.publications.forEach((paper, index) => {
+    if (!paper.files.pdf) return;
+    pdfReferences.set(index, paper.files.pdf);
+    if (!resolved.publications[index].files.pdf) missingPdfIds.add(index);
   });
+  return { ...resolved, pdfReferences, missingPdfIds, resolvePdfs };
 }
 
 function httpUrl(value: string | undefined, baseUrl?: string): URL | undefined {

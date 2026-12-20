@@ -10,7 +10,6 @@ export type MapPaper = {
   pages?: number;
   kind: "Book" | "Journal" | "Conference" | "Minor";
   format: string;
-  citations: number | null;
   refs: number[];
   bibtex: string;
   keywords: string;
@@ -37,7 +36,6 @@ export function toMapPapers({ publications, citationEdges }: VisualizationData):
       venue: paper.venue,
       pages: paper.page_count,
       ...publicationKind(paper),
-      citations: paper.total_citations !== undefined ? paper.total_citations : paper.citation_count || null,
       refs: [...references[id]].sort((left, right) => left - right),
       bibtex: paper.bibtex ?? generateBibtex(paper, paper.bibtex_key ?? key),
       keywords: paper.keywords.map((keyword) => keyword.label).join(", "),

@@ -30,7 +30,11 @@ it("opens a researcher-named Excel workbook with publication details, citations 
   });
   const controller = new AbortController();
   try {
+    const workbookOnly = await loadVisualizationData({ file, folder: { name: file.name, files: new Map() } }, controller.signal);
+    expect(workbookOnly.publications[0].files.pdf).toBeUndefined();
+    expect(workbookOnly.pdfReferences.get(0)).toBe("pdfs/notes.pdf");
     const result = await loadVisualizationData({ folder, file }, controller.signal);
+    expect(result.pdfReferences).toEqual(workbookOnly.pdfReferences);
     expect(result.researcher.name).toBe("Ada Lovelace");
     expect(result.publications[0].files.pdf).toBe("blob:notes");
     expect(await createUrl.mock.calls[0][0].text()).toBe("%PDF-1.7");

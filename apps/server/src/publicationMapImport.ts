@@ -1,16 +1,14 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { visualizationDataSchema, type VisualizationData } from "@research-vis/schema";
 import type { RequestHandler } from "express";
 import multer from "multer";
 
 import { ImportError } from "./imports";
 
-const run = promisify(execFile);
 const script = fileURLToPath(new URL("../../../tools/publication-map/import_dataset.py", import.meta.url));
 const maxFiles = 2_000;
 const maxRequestSize = 512 * 1024 * 1024;
@@ -93,28 +91,41 @@ function validInputPath(value: unknown): value is string {
     && !/^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)/i.test(part));
 }
 
-const runAnalyzer: AnalyzeMap = async (folder, signal, mode) => {
-  const executable = process.env.PUBLICATION_MAP_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
-  try {
-    const args = [script, folder, "--output", folder, "--source-bib"];
-    if (mode === "pdf" || mode === "incremental") args.push("--infer-citations");
-    if (mode === "incremental") args.push("--incremental");
-    if (mode === "prepare") args.push("--metadata-only");
-    await run(executable, args, {
+export function runAnalyzerProcess(executable: string, args: string[], signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, args, {
+      stdio: ["ignore", "ignore", "pipe"],
       env: { ...process.env, PYTHONUTF8: "1" },
       timeout: 5 * 60 * 1000,
       windowsHide: true,
       signal
     });
-  } catch (caught) {
-    const error = caught as NodeJS.ErrnoException & { stderr?: string; killed?: boolean };
-    const diagnostic = error.stderr?.split(/\r?\n/).find((line) => line.startsWith("publication-map: "));
-    if (diagnostic) throw new ImportError(diagnostic.replace("publication-map: ", ""), 400);
-    if (error.code === "ENOENT" || error.stderr?.includes("ModuleNotFoundError")) {
-      throw new ImportError("Set up Python and run python -m pip install -r tools/publication-map/requirements.txt to enable analysis.", 503);
-    }
-    if (error.killed) throw new ImportError("Analysis timed out.", 504);
-    throw new ImportError("The Publication Map analyzer could not process this folder.", 500);
-  }
+    // Large PDF collections can emit megabytes of font warnings. Drain stderr
+    // continuously and retain only the tail for the analyzer's final diagnostic.
+    let tail = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => { tail = (tail + chunk).slice(-16_384); });
+    const setupError = () => new ImportError("Set up Python and run python -m pip install -r tools/publication-map/requirements.txt to enable analysis.", 503);
+    child.once("error", (error: NodeJS.ErrnoException) => {
+      reject(error.code === "ENOENT" ? setupError() : error);
+    });
+    child.once("close", (code) => {
+      if (code === 0) return resolve();
+      if (child.killed) return reject(new ImportError("Analysis timed out.", 504));
+      const diagnostic = tail.match(/^publication-map: (.+)$/m);
+      if (diagnostic) return reject(new ImportError(diagnostic[1], 400));
+      if (tail.includes("ModuleNotFoundError")) return reject(setupError());
+      reject(new ImportError("The Publication Map analyzer could not process this folder.", 500));
+    });
+  });
+}
+
+const runAnalyzer: AnalyzeMap = async (folder, signal, mode) => {
+  const executable = process.env.PUBLICATION_MAP_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
+  const args = [script, folder, "--output", folder, "--source-bib"];
+  if (mode === "pdf" || mode === "incremental") args.push("--infer-citations");
+  if (mode === "incremental") args.push("--incremental");
+  if (mode === "prepare") args.push("--metadata-only");
+  await runAnalyzerProcess(executable, args, signal);
   return visualizationDataSchema.parse(JSON.parse(await readFile(path.join(folder, "publications.json"), "utf8")));
 };

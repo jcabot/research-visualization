@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BarChart3, Database } from "lucide-react";
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 
@@ -15,7 +15,11 @@ export function App() {
 function WorkspaceRoutes() {
   const [importEnabled, setImportEnabled] = useState<boolean | null>(null);
   const [importFolder, setImportFolder] = useState<InspectedFolder>();
-  const [localSource, setLocalSource] = useState<WorkbookSource>();
+  const [manualSource, setManualSource] = useState<WorkbookSource>();
+  const importedSource = useMemo(() => {
+    if (!importFolder?.workbook || !importFolder.current?.data.publications.length) return;
+    return { file: importFolder.workbook, folder: importFolder.folder };
+  }, [importFolder]);
   const researcher = importFolder?.inspection?.researcher ?? "";
   const navigate = useNavigate();
 
@@ -41,17 +45,19 @@ function WorkspaceRoutes() {
       <Routes>
         <Route path="/visualize" element={<VisualizationWorkspace
           importEnabled={importEnabled === true}
-          source={localSource}
+          source={manualSource ?? importedSource}
           researcher={researcher}
-          onOpen={setLocalSource}
+          onOpen={setManualSource}
         />} />
         <Route path="/import" element={
           importEnabled === null ? <main className="workspace-state">Loading workspace…</main>
             : importEnabled ? <main className="admin-page">
-              <PublicationMapImportPanel selection={importFolder} onSelect={setImportFolder} onVisualize={(dataset) => {
-                setLocalSource(dataset);
-                navigate("/visualize");
-              }} />
+              <PublicationMapImportPanel selection={importFolder}
+                onSelect={(selection) => {
+                  setImportFolder(selection);
+                  setManualSource(undefined);
+                }}
+                onVisualize={() => navigate("/visualize")} />
             </main>
             : <Navigate to="/visualize" replace />
         } />

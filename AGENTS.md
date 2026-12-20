@@ -28,9 +28,11 @@ The active implementation is `apps/admin/src/features/visualization/PublicationM
 mounted by `apps/admin/src/App.tsx`. Older workspace components and server APIs
 remain; their existence does not mean they are the active import experience.
 
-1. Choose a local folder with browser edit access. Read its single Excel workbook,
-   or create one immediately if absent. Multiple workbooks are rejected rather
-   than silently choosing one.
+1. Choose a local folder with browser edit access. Ask before loading its single
+   Excel workbook. Cancel keeps the current selection. On acceptance read the
+   workbook without syncing a neighboring BibTeX file or writing changes. Keep
+   missing fields blank and report skipped rows. Create a workbook immediately
+   if absent and reject multiple workbooks.
 2. Save the researcher name and optional ORCID/Google Scholar profile in the
    workbook. A new `Researcher.xlsx` is renamed after the researcher when the name
    is saved. An existing named workbook keeps its filename.
@@ -40,10 +42,11 @@ remain; their existence does not mean they are the active import experience.
    Recovery checks bibliography links, OpenAlex DOI locations, repository landing pages and saved profiles. For saved WordPress sites it searches public PDF media records and verifies partial filename matches against first-page text.
    ORCID recovery uses OpenAlex; Scholar recovery uses the profile's publications.
    Recovery is best effort, not a guarantee of full-text availability.
-   Local PDF import reads first pages via /api/imports/pdf-first-page, reviews suggested matches, then copies files under readable names and saves relative workbook links in one batch. Keep originals intact.
+   Local PDF import reads first pages via /api/imports/pdf-first-page, reviews suggested matches, then copies files under readable names and saves relative workbook links in one batch. Keep originals intact. Only unique first-page matches are preselected. For ambiguous PDFs, show conflicting exact hits or up to five close candidates based on title text, filename and BibTeX key.
+   The missing PDF filter hides linked and selected papers and resolved review rows. Copy and link includes hidden selections.
    Refresh folder detects files added outside the app.
 5. Calculate internal citations from PDFs, either fully or incrementally. Save
-   results back into the workbook, then open it in visualization.
+   results back into the workbook, then open it in visualization. Step 5 owns analysis feedback. The analyzer uses up to four workers for eight or more uncached PDFs and processes results in bibliography order.
 
 Each step persists directly to the selected folder; do not defer saving until
 the final analysis step or send the workbook to an unrelated download location.
@@ -84,17 +87,35 @@ citation links and the analysis cache.
 
 ## Visualization behavior
 
+The visualization tab defaults to the current import workbook and folder when it contains publications. A manual selection overrides that session default until the next import update. On the empty page, place Open workbook and the local-only Prepare a new workbook link below the heading. Show the full source toolbar only after opening a workbook.
 Users open an `.xlsx` file or choose its folder to access linked PDFs. Preserve
 data-source switching, workbook download, and individual BibTeX/PDF downloads.
 Search covers title, author, year, venue, keyword, and publication type. Filters
-cover publication type, total citations, and citing papers in the portfolio.
+cover publication type and citing papers in the portfolio.
 The map supports timeline and citation clusters, Louvain and spectral K-means,
 configurable K-means cluster count, and tracing a selected paper's direct links.
 
-Without recorded totals, ranking and node size use labeled portfolio counts.
-WordPress export uses the shared reference renderer in standalone HTML.
-Include only public map metadata and generated BibTeX. Bundle local PDFs
-in a ZIP only on explicit opt-in. The user hosts the files separately.
+Ranking, node size and filters use only portfolio counts. Preserve workbook totals.
+Highlight direct links on selection and keep arrowheads visible without a selection.
+Selecting the same node again toggles between direct links and all reachable
+outgoing links. Follow cited-to-citing edges and visit each paper once.
+Louvain labels use locally ranked phrases from community titles and keywords.
+Keep membership and names stable across filters. Show visible counts and hide
+regions with no visible papers. Preserve configured K-means labels.
+Show Open PDF beside Download BibTeX when a PDF is accessible.
+In the live map, keep Download PDF for unresolved workbook paths. Ask for
+read-only folder access on click, resolve the other PDF links and update export
+availability without remounting the map. Keep the picker out of standalone maps.
+Export interactive map uses the shared reference renderer in standalone HTML
+and starts with the chosen palette and light or dark theme. The map works
+offline. The export dialog only covers file downloads and PDF options.
+GitHub repository URLs default to main/pdfs. Explicit tree URLs select the
+branch and directory provided by the user.
+Include only public map metadata and generated BibTeX by default. Keep workbook
+PDF references separate from resolved blob URLs. On explicit opt-in, bundle
+local or same-origin server PDFs in a ZIP, or generate HTML with links to a
+user-supplied HTTPS directory or GitHub tree. Never fetch the hosted folder
+during export. Preserve filenames and subdirectories under pdfs/.
 
 ## Code map
 
@@ -144,6 +165,7 @@ there rather than copying `node_modules` or local stores.
   hosted deployment; the runtime image is for visualization, not local analysis.
 - Analysis stages uploads in a temporary directory, validates relative paths,
   invokes Python with cancellation/timeout support, and cleans temporary files.
+  Stream analyzer warnings and retain only a bounded diagnostic tail so PDF font warnings cannot exhaust the process output buffer.
   Preserve these boundaries. Current limits: 2,000 files, 25 MB per file,
   512 MB aggregate, and a five-minute analyzer timeout.
 - `IMPORT_FIXTURES=1` enables the fixture fetcher. Prefer fixtures/injected
@@ -154,7 +176,8 @@ there rather than copying `node_modules` or local stores.
 - Tests use Vitest, with server integration tests under `apps/server/test`,
   frontend tests alongside components/helpers, and schema tests under
   `packages/schema/tests`. For import/workbook changes check folder creation,
-  save/rename, reload, and incremental analysis behavior; visually check UI changes.
+  save/rename, reload, and incremental analysis behavior. Visually check UI changes.
+  Run `python -B tools/publication-map/test_import_dataset.py` for analyzer changes.
 - Keep user datasets, PDFs, local profiles, logs, build output, and dependencies
   out of commits. Preserve the pnpm lockfile when changing dependencies.
 

@@ -1,5 +1,8 @@
 import type { Workbook, Worksheet } from "exceljs";
-import { pdfCitationAnalysisSchema, visualizationDataSchema, type VisualizationData } from "@research-vis/schema";
+import {
+  citationEdgeSchema, isValidOrcid, isValidScholarProfileUrl, pdfCitationAnalysisSchema,
+  publicationSchema, readPdfWebsites, usablePdfWebsites, visualizationDataSchema, type VisualizationData
+} from "@research-vis/schema";
 
 import type { DatasetFolder } from "./folder";
 
@@ -7,8 +10,8 @@ export type WorkbookSource = { folder: DatasetFolder; file: File };
 
 const instructionRows: ReadonlyArray<readonly [string, string]> = [
   ["This workbook", "Data import reads this file by sheet name. Edit it in Excel, save, then click Refresh folder. Keep one workbook in the folder, and do not rename the header row of any sheet."],
-  ["Add a publication", "On Publications, add a row with a unique bibtex_key, title, authors, year, and publication_type. Separate authors with \" and \". Add the same entry to publications.bib. If that file is newer than this workbook, Data import rebuilds the publication rows from it."],
-  ["Remove a publication", "Delete the row on Publications and delete the same entry from publications.bib. If the .bib file still contains the key and is newer than this workbook, the row returns the next time the folder is read."],
+  ["Add a publication", "On Publications, add a row with a unique bibtex_key, title, authors, year, and publication_type. Separate authors with \" and \". Add the same entry to publications.bib. If that file is newer than this workbook, Refresh folder rebuilds the publication rows from it."],
+  ["Remove a publication", "Delete the row on Publications and delete the same entry from publications.bib. If the .bib file still contains the key and is newer than this workbook, the row returns when you click Refresh folder."],
   ["Change the publication tag", "Set publication_type to book, journal, conference, workshop, demo, or other. book, journal, and conference are shown under those names. workshop, demo, and other are shown as Minor. A conference paper with page_count of 4 or less is also shown as Minor. page_count is the number of pages; leave it blank when it is unknown."],
   ["Add a PDF and link it", "Save the PDF in this folder and put its path, relative to this workbook, in pdf_path. For example, pdfs/paper.pdf. Save, then click Refresh folder. When pdf_path is empty, a file named pdfs/<bibtex_key>.pdf or <bibtex_key>.pdf is linked when the key uses only letters, numbers, dots, underscores, and hyphens. Recover missing PDFs downloads an open PDF into pdfs/ and links it. It uses a direct PDF address from the bibliography, then the ORCID or Google Scholar profile. If those have no PDF, it checks saved websites and public WordPress media libraries, then searches arXiv for the same title and authors."],
   ["Profile", "Profile stores researcher, orcid, scholar_url, and websites. An ORCID looks like 0000-0000-0000-0000. scholar_url is a https://scholar.google.com/citations?user=... address. websites lists personal pages or blogs, one http or https address per line, up to 5. Data import uses the ORCID, Google Scholar profile, and those websites to search for PDFs."],
@@ -60,23 +63,31 @@ async function loadWorkbook(file?: File): Promise<Workbook> {
   return workbook;
 }
 
-export async function inspectPublicationWorkbook(file: File) {
+export async function inspectPublicationWorkbook(file: File, options?: { allowPartial?: boolean }) {
   const workbook = await loadWorkbook(file);
   const metadata = Object.fromEntries(rows(workbook.getWorksheet("Profile")).map(({ field, value }) => [field, value]));
   const records = rows(workbook.getWorksheet("Publications"));
   const links = rows(workbook.getWorksheet("Citation links"));
+  const orcid = metadata.orcid ?? "";
+  const scholarUrl = metadata.scholar_url ?? "";
+  const websites = (metadata.websites ?? "").replace(/\r\n?/g, "\n");
   const details = {
-    researcher: metadata.researcher,
-    orcid: metadata.orcid,
-    scholarUrl: metadata.scholar_url,
-    websites: (metadata.websites ?? "").replace(/\r\n/g, "\n").replace(/\r/g, "\n"),
+    researcher: metadata.researcher ?? "",
+    orcid: options?.allowPartial && !isValidOrcid(orcid) ? "" : orcid,
+    scholarUrl: options?.allowPartial && !isValidScholarProfileUrl(scholarUrl) ? "" : scholarUrl,
+    websites: options?.allowPartial && readPdfWebsites(websites).error ? usablePdfWebsites(websites).join("\n") : websites,
     pdfLinksCleared: metadata.pdf_links_cleared === "yes",
     pdfPaths: new Map(records.filter((row) => row.bibtex_key && row.pdf_path).map((row) => [row.bibtex_key, row.pdf_path])),
     publicationCount: records.filter((row) => row.bibtex_key).length,
     citationCount: links.length
   };
   try {
-    return { ...details, data: readData(workbook, file, metadata, records, links), error: undefined };
+    const data = readData(workbook, file, metadata, records, links, options?.allowPartial);
+    const skipped = records.length - data.publications.length + links.length - data.citationEdges.length;
+    return {
+      ...details, data, citationCount: data.citationEdges.length,
+      error: skipped ? `Skipped ${skipped} incomplete or invalid ${skipped === 1 ? "row" : "rows"} in Publications or Citation links. The original workbook still contains the skipped data.` : undefined
+    };
   } catch (error) {
     return { ...details, data: undefined, error: error instanceof Error ? error.message : "Could not read the workbook." };
   }
@@ -91,19 +102,20 @@ export async function readPublicationWorkbook(file: File): Promise<Visualization
 }
 
 function readData(workbook: Workbook, file: File, metadata: Record<string, string>,
-  records: Record<string, string>[], links: Record<string, string>[]): VisualizationData {
+  records: Record<string, string>[], links: Record<string, string>[], allowPartial = false): VisualizationData {
   const labels: Record<string, string[]> = {};
   for (const { count, label } of rows(workbook.getWorksheet("Cluster labels"))) {
     if (count && label) (labels[count] ??= []).push(label);
   }
-  if (!workbook.getWorksheet("Publications")) throw new Error("The workbook needs a Publications sheet.");
-  const publications = records.map((row) => {
+  if (!allowPartial && !workbook.getWorksheet("Publications")) throw new Error("The workbook needs a Publications sheet.");
+  const publications = records.flatMap((row) => {
     if (!row.bibtex_key || !row.title || !row.authors || !row.year || !row.publication_type) {
+      if (allowPartial) return [];
       throw new Error("The Publications sheet needs bibtex_key, title, authors, year, and publication_type for every paper. Prepare older workbooks in Data import.");
     }
     const kind = row.publication_type.toLowerCase();
     const other = ["workshop", "demo", "other"].includes(kind);
-    return {
+    const publication = {
       id: row.id || row.bibtex_key,
       bibtex_key: row.bibtex_key,
       title: row.title,
@@ -121,24 +133,34 @@ function readData(workbook: Workbook, file: File, metadata: Record<string, strin
       bibtex: row.bibtex || undefined,
       files: { pdf: row.pdf_path || undefined }
     };
+    if (allowPartial) {
+      if (!publicationSchema.shape.page_count.safeParse(publication.page_count).success) publication.page_count = undefined;
+      if (!publicationSchema.shape.total_citations.safeParse(publication.total_citations).success) publication.total_citations = null;
+      if (!publicationSchema.safeParse(publication).success) return [];
+    }
+    return [publication];
   });
   const ids = new Map(publications.map((paper) => [paper.bibtex_key, paper.id]));
   if (ids.size !== publications.length || new Set(ids.values()).size !== publications.length) {
     throw new Error("Each publication needs a unique BibTeX key and ID.");
   }
-  const citationEdges = links.map((row, index) => {
+  const citationEdges = links.flatMap((row, index) => {
     const from = ids.get(row.citing_key);
     const to = ids.get(row.cited_key);
-    if (!from || !to || from === to) throw new Error("The Citation links sheet contains an invalid citation pair.");
-    return {
+    if (!from || !to || from === to) {
+      if (allowPartial) return [];
+      throw new Error("The Citation links sheet contains an invalid citation pair.");
+    }
+    const edge = {
       id: String(index + 1), source_publication_id: from, target_publication_id: to,
       match_method: row.match_method || "manual",
       match_confidence: row.match_confidence || "manual",
       matched_reference_text: row.reference || undefined
     };
+    return allowPartial && !citationEdgeSchema.safeParse(edge).success ? [] : [edge];
   });
   const parsed = visualizationDataSchema.safeParse({
-    researcher: { name: metadata.researcher || file.name.replace(/\.xlsx$/i, "") },
+    researcher: { name: metadata.researcher || (allowPartial ? "" : file.name.replace(/\.xlsx$/i, "")) },
     publications, citationEdges,
     pdfAnalysis: readAnalysis(workbook, metadata),
     mapSettings: { ...Object.fromEntries(settingKeys.map((key) => [key, metadata[key]])), kmeans_labels: labels }

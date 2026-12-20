@@ -3,16 +3,21 @@
 
 import argparse
 from collections import defaultdict
-from contextlib import contextmanager
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+from contextlib import contextmanager, nullcontext
 import csv
 from dataclasses import dataclass
 import hashlib
 import json
+from multiprocessing import parent_process
+import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
 import sys
 from tempfile import TemporaryDirectory
+from threading import Thread
 import unicodedata
 from urllib.parse import quote, unquote
 
@@ -293,6 +298,62 @@ def read_pdf_cache(workbook):
     return {key: (digest, "".join(parts)) for key, (digest, parts) in entries.items()}
 
 
+def watch_analyzer():
+    # The server may terminate the analyzer on cancellation or timeout. Do not
+    # leave pool workers running or holding staged PDFs open after it exits.
+    parent = parent_process()
+
+    def stop_when_orphaned():
+        parent.join()
+        os._exit(1)
+
+    Thread(target=stop_when_orphaned, daemon=True).start()
+
+
+def extract_references(pdf):
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(pdf).pages)
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", reference_sections(text))
+
+
+def reference_sources(records, cache, issues):
+    digests, cached, pending = {}, {}, {}
+    for key, record in records.items():
+        if record.pdf is None:
+            issues.append({"bibtex_key": key, "issue": "No local PDF"})
+            continue
+        try:
+            with record.pdf.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        except OSError as error:
+            issues.append({"bibtex_key": key, "issue": f"Could not read PDF: {error}"})
+            continue
+        digests[key] = digest
+        previous = cache.get(key)
+        if previous and previous[0] == digest:
+            cached[key] = previous[1]
+        else:
+            pending[key] = record.pdf
+
+    # Avoid worker startup for small updates. Submit only changed PDFs and
+    # consume results in bibliography order so link and cache order are stable.
+    workers = min(4, os.cpu_count() or 1)
+    parallel = workers > 1 and len(pending) >= 8
+    with (ProcessPoolExecutor(max_workers=workers, initializer=watch_analyzer) if parallel else nullcontext()) as pool:
+        jobs = {key: pool.submit(extract_references, pdf) for key, pdf in pending.items()} if pool else {}
+        for key, digest in digests.items():
+            if key in cached:
+                yield key, digest, cached[key], "reused"
+                continue
+            try:
+                references = jobs[key].result() if jobs else extract_references(pending[key])
+            except BrokenProcessPool as error:
+                raise InputError("A PDF reader stopped unexpectedly. No citation results were saved.") from error
+            except Exception as error:
+                issues.append({"bibtex_key": key, "issue": f"Could not extract PDF text: {error}"})
+                continue
+            yield key, digest, references, "extracted"
+
+
 def inferred_links(records, cache=None):
     doi_lookup, title_lookup = defaultdict(list), defaultdict(list)
     for key, record in records.items():
@@ -304,25 +365,8 @@ def inferred_links(records, cache=None):
 
     links, issues = {}, []
     analysis = {"sources": [], "reused": 0, "extracted": 0}
-    cache = cache or {}
-    for citing, record in records.items():
-        if record.pdf is None:
-            issues.append({"bibtex_key": citing, "issue": "No local PDF"})
-            continue
-        try:
-            with record.pdf.open("rb") as stream:
-                digest = hashlib.file_digest(stream, "sha256").hexdigest()
-            previous = cache.get(citing)
-            if previous and previous[0] == digest:
-                references = previous[1]
-                analysis["reused"] += 1
-            else:
-                text = "\n".join(page.extract_text() or "" for page in PdfReader(record.pdf).pages)
-                references = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", reference_sections(text))
-                analysis["extracted"] += 1
-        except Exception as error:
-            issues.append({"bibtex_key": citing, "issue": f"Could not extract PDF text: {error}"})
-            continue
+    for citing, digest, references, action in reference_sources(records, cache or {}, issues):
+        analysis[action] += 1
         analysis["sources"].append({"bibtexKey": citing, "sha256": digest, "referenceText": references})
         if not references.strip():
             issues.append({"bibtex_key": citing, "issue": "No extractable references"})
