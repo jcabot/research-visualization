@@ -30,7 +30,19 @@ export function standaloneMap(data: VisualizationData, paths = new Map<number, s
 <style>body{margin:0}#atlas{min-height:100vh}</style>
 </head><body>
 <div id="atlas"></div>
-<template id="map"><style>${styles}</style>${template}</template>
+<template id="map">
+<style>
+${styles}
+main { padding-bottom: 0; }
+footer { padding: 18px 16px; text-align: center; font-size: 12px; }
+footer a { color: var(--muted); text-underline-offset: 3px; }
+footer a:hover { color: var(--accent); }
+</style>
+${template}
+<footer>
+  <a href="https://github.com/jcabot/research-visualization" target="_blank" rel="noopener noreferrer">Created with Research Atlas</a>
+</footer>
+</template>
 <script type="application/json" id="portfolio">${payload}</script>
 <script type="module">
 ${renderer}

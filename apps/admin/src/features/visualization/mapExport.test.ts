@@ -32,6 +32,11 @@ it("exports safe standalone metadata and uses portfolio counts when totals are a
   root.append(document.importNode(doc.querySelector<HTMLTemplateElement>("#map")!.content, true));
   const dispose = mountPublicationMap(root, papers, settings);
   try {
+    const credit = root.querySelector<HTMLAnchorElement>("main + footer a");
+    expect(credit?.textContent).toBe("Created with Research Atlas");
+    expect(credit?.href).toBe("https://github.com/jcabot/research-visualization");
+    expect(credit?.target).toBe("_blank");
+    expect(credit?.rel).toContain("noopener");
     expect(root.querySelector("#total-min, #total-max")).toBeNull();
     expect(papers[0]).not.toHaveProperty("citations");
     expect(root.host.getAttribute("data-theme")).toBe("light");
@@ -92,6 +97,7 @@ it("packages only opted-in local PDFs under relative paths", async () => {
     const zip = await JSZip.loadAsync(await file.arrayBuffer());
     const html = await zip.file(mapFilename)!.async("string");
     expect(html).toContain("pdfs/paper-1.pdf");
+    expect(html).toContain("Created with Research Atlas");
     expect(html).not.toMatch(/blob:local|external\.pdf/);
     expect(await zip.file("pdfs/paper-1.pdf")!.async("string")).toBe("%PDF-1.7");
   } finally { vi.unstubAllGlobals(); }

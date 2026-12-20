@@ -108,7 +108,8 @@ read-only folder access on click, resolve the other PDF links and update export
 availability without remounting the map. Keep the picker out of standalone maps.
 Export interactive map uses the shared reference renderer in standalone HTML
 and starts with the chosen palette and light or dark theme. The map works
-offline. The export dialog only covers file downloads and PDF options.
+offline. Exported HTML includes a small “Created with Research Atlas” footer link
+to the source repository. The export dialog only covers file downloads and PDF options.
 GitHub repository URLs default to main/pdfs. Explicit tree URLs select the
 branch and directory provided by the user.
 Show the optional homepage and ORCID from Profile in the preview and export.
