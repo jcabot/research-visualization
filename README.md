@@ -66,7 +66,11 @@ Open **Review publications** to check titles or remove a paper. For later import
 
 ### 4. Provide the PDFs
 
-If you already have PDFs on your computer, use **Import local PDFs**.
+#### Link PDFs you already have
+
+If your PDFs are already in the dataset folder, Research Atlas checks the paths saved in the workbook and looks for files named after BibTeX keys, such as `pdfs/heat2018.pdf` or `heat2018.pdf`.
+
+If your PDFs are elsewhere on your computer, click **Import local PDFs**.
 
 1. Select one or more files. The app checks first-page titles and DOIs. It preselects only unique matches.
 2. Review the suggested papers. For uncertain matches, the app lists conflicting matches or up to five close suggestions based on the title, filename and BibTeX key. Pick a candidate or leave **Skip this file** selected. If the right paper is missing, use **Attach or replace individual PDFs**.
@@ -78,14 +82,13 @@ If you already have PDFs on your computer, use **Import local PDFs**.
 
 Use **Refresh folder** after adding files outside the app. It can also rebuild publication rows when `publications.bib` is newer than the workbook. Keep both files in sync if you edit them outside the app.
 
-<details>
-<summary>Using PDFs already in the folder or finding missing copies online</summary>
+#### Find missing PDFs online
 
-The app checks workbook paths and looks for files named after BibTeX keys, such as `pdfs/heat2018.pdf` or `heat2018.pdf`.
+If you have no local PDFs or some papers still need a copy, click **Recover missing PDFs**. You can skip the local import and go straight to this step. Recovery requires internet access.
 
-**Recover missing PDFs** needs internet access. It checks bibliography links, OpenAlex DOI records, repository pages, saved profiles and websites (including public WordPress media libraries), and arXiv matches by title and author. Some papers may still need a manual attachment.
+Research Atlas checks bibliography links, OpenAlex DOI records, repository pages, and the profiles and websites you saved in step 2, including public WordPress media libraries. It also searches arXiv by title and author.
 
-</details>
+After recovery, check **Show only missing PDFs and uncertain matches** to see which papers still need a PDF. If you find a copy yourself, use **Attach or replace individual PDFs**.
 
 ### 5. Calculate internal citations
 
