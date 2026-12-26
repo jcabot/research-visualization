@@ -1,85 +1,180 @@
 # Research Atlas
 
-Research Atlas imports and visualizes a single researcher’s publications. The dataset lives in a local folder, with an Excel workbook as the source of truth. The bibliography and PDFs stay beside it. No account is required.
+Turn one researcher’s BibTeX bibliography into an interactive publication map. Add PDFs to see which papers cite each other, follow a line of research through time, and share the result as an HTML file that opens offline.
 
-[Explore Jordi Cabot’s interactive publication map](https://jcabot.github.io/my-research-papers/). Select a paper to see its direct links, then select it again to follow the full chain of citations. No installation is needed.
+**[Explore Jordi Cabot’s publication map](https://jcabot.github.io/my-research-papers/)** · [Run locally](#run-locally) · [Import publications](#import-publications) · [Explore a workbook](#explore-a-workbook) · [Export a map](#export-a-map)
+
+![Research Atlas groups 21 sample publications into urban heat, green space and bicycle research, with 51 citation links.](docs/screenshots/map.png)
 
 ## Run locally
 
-Use Node.js 22 (22.12 or later on that release line), pnpm, and Python 3.11 or newer. The Python dependencies are needed for preparing workbooks and analyzing PDFs.
+You can explore the example above or open an exported HTML map without installing anything. To create or update a dataset, run the app locally. Hosted deployments offer read-only visualization.
 
-```bash
-pnpm install
+Use **Node.js 22** (22.12 or later in the 22.x series), **pnpm**, and **Python 3.11+**. Run these commands from the repository root.
+
+```sh
+pnpm install --frozen-lockfile
 python -m pip install -r tools/publication-map/requirements.txt
 pnpm dev
 ```
 
-Use `python3` in the install command if that is your Python executable. The analyzer uses `python` on Windows and `python3` elsewhere. Set `PUBLICATION_MAP_PYTHON` to use a different executable or virtual environment.
+Open [Research Atlas](http://127.0.0.1:5173) in **Chrome or Edge**. Data import needs a browser that can write to a folder you choose.
 
-Open `http://127.0.0.1:5173`. The frontend sends API requests to the local server on port 3001. Use `pnpm dev:admin` and `pnpm dev:server` to start the two processes separately.
+- **Starting with a bibliography?** Select **Prepare a new workbook** or open [Data import](http://127.0.0.1:5173/import).
+- **Already have a Research Atlas workbook?** Select **Open workbook** and [explore the map](#explore-a-workbook). To edit the dataset instead, open its folder in **Data import**.
 
-## Import and resume a dataset
+<details>
+<summary>Python and server setup</summary>
 
-Open **Data import** at `/import`. The page shows the status of each step from the selected workbook and the files in its folder.
+Use `python3` in the install command if that’s your Python executable. The server runs `python` on Windows and `python3` elsewhere. If you installed the packages in a different interpreter or virtual environment, set `PUBLICATION_MAP_PYTHON` to that executable’s path before starting the app.
 
-1. **Choose the local folder.** If the folder contains one Excel workbook, the app asks before loading its researcher details, publications, PDF links and citation analysis. Missing fields stay blank. The app reports incomplete publication or citation rows it skips and leaves the workbook unchanged. Cancel to keep your current selection. If there is no workbook, the app creates one immediately. If there are multiple workbooks, move the extras out and select the folder again.
-2. **Identify the researcher.** Save the researcher name in the workbook. Add an optional homepage and ORCID to link them from the map. A workbook created before the name is known starts as `Researcher.xlsx` and is renamed when you save the name, such as `Ada Lovelace.xlsx`. Updates to an existing named workbook keep its filename. PDF recovery uses the ORCID, an optional Google Scholar profile and up to five websites. Include your homepage in that list if you want it searched too. **Clear researcher** clears all five profile fields.
-3. **Provide a BibTeX file.** Review the list read from the workbook or bibliography. Replace the list, add entries with new BibTeX keys, or remove individual publications. Changes are saved as `publications.bib` and the publication rows are written into the workbook. **Clear publication list** empties that bibliography and clears the publication rows and citation results in the workbook.
-4. **Provide the PDFs.** Use files already linked in the workbook or named after their BibTeX keys. Check **Show only missing PDFs and uncertain matches** to see papers without a linked or selected PDF and local files awaiting a choice. Hidden selections are still included in **Copy and link**. Use **Import local PDFs** to select one or more files. The local analyzer suggests matches by first-page title or DOI. For ambiguous files, the dropdown lists conflicting exact matches or up to five close suggestions based on first-page text and the filename, including BibTeX keys. These files stay skipped until you choose a match. If the right paper is missing, attach the PDF individually. Review your selections, then use **Copy and link** to save copies named by year and title under pdfs/ and write relative paths to the workbook. Originals are preserved. Attach or replace a PDF for a particular paper, or use **Recover missing PDFs**. Recovery checks OpenAlex for repository copies by DOI, downloads a direct HTTPS PDF link from the bibliography, and otherwise uses the saved ORCID or Google Scholar profile to find an open PDF. Recovery also checks repository landing pages and saved websites, including public WordPress PDF libraries. Partial filename matches require first-page verification with Python and pypdf. Use **Refresh folder** after adding files outside the app. **Clear PDF links** also clears citation results. You can relink the original PDFs from the folder.
-5. **Analyze the PDFs to calculate internal citations.** Run a full calculation or, once the workbook has cached analysis, choose **Analyze incrementally**. Step 5 shows analysis progress and any errors. The incremental run reads new or changed PDFs and matches both new and cached references against the current publication list. The citation results are written into the workbook. **Clear citation analysis** removes the links and cache from the workbook.
+The frontend forwards API requests to port 3001. To start the two processes separately, run `pnpm dev:server` and `pnpm dev:admin` in separate terminals. If **Data import** is missing, check that the [local API](http://127.0.0.1:3001/api/health) reports `"importEnabled": true`. The server runs in read-only mode with `READ_ONLY=1` or a non-loopback `HOST`.
 
-After the publication list or citation results are written, open the workbook in **Data visualization**. Every step saves its changes directly into the selected folder, so the browser asks for edit access when you choose it. Data import needs a browser that can edit local folders, such as Chrome or Edge.
+</details>
 
-New folders start with a blank identity. The import page reads and saves researcher details only in the selected workbook. The legacy workspace API defaults to `~/.research-atlas/workspace.json`. Set `DATA_DIR` to store it under another directory, or `WORKSPACE_FILE` to specify the profile file directly. Publication data is saved in the folder you choose in the app.
+## Import publications
 
-## Visualize a workbook
+Each step saves directly to your chosen folder. The Excel workbook is the source of truth. No account is required. The screenshots follow a fictional researcher, Mira Chen, from an empty folder to a map of 21 papers.
 
-In the same browser session, **Data visualization** opens the latest workbook with publications from **Data import**, including its linked PDFs. If no workbook is open, select **Open workbook** to choose an `.xlsx` file or **Prepare a new workbook** to go to Data import in the local app. Once a workbook is open, use **Choose folder for PDFs** to load its linked PDFs. Opening a different file leaves the import folder unchanged. Updating the import switches the map back to the imported workbook. After a page reload, select the workbook or folder again.
+### 1. Choose the local folder
 
-Search by title, author, year, venue, keyword, or publication type. Filter by publication type or the number of citing papers in the portfolio. Toggle the timeline or citation clusters, then choose Louvain or spectral K-means when clustering is enabled. K-means lets you set the number of clusters. Select a paper to highlight its direct links and download its BibTeX. If its PDF is accessible, choose **Open PDF** to read it in a new tab or **Download PDF** to save a copy. You can also download the opened workbook.
+Click **Choose folder** and allow edit access. Use a dedicated folder for this researcher.
 
-The map ranks and sizes papers by how many other papers in this portfolio cite them. Arrows point from each cited paper to the paper citing it. The workbook retains any existing total citation counts.
+- **New dataset** — An empty folder gets a `Researcher.xlsx` workbook immediately. If the folder already contains a BibTeX file, the app can prepare publications from it.
+- **Returning to a dataset** — Confirm the prompt to load the existing workbook. Opening it leaves the file unchanged and skips syncing a neighboring bibliography. Missing fields stay blank, and the app reports invalid rows it skipped. Cancel keeps your current selection.
+- **Multiple workbooks** — Move the extra `.xlsx` files out of the folder and select it again.
 
-If you opened only the Excel file, **Download PDF** asks for read access to the folder containing the workbook and its `pdfs/` directory. Choose that folder to download the selected paper and enable **Open PDF** and **Download PDF** for the other linked papers in the current map. A paper with no PDF path shows a message instead.
+![The selected Urban Research folder contains the newly created Researcher.xlsx workbook.](docs/screenshots/01-folder.png)
 
-Click a node once to see its references and the papers that cite it. Click it again to follow every outgoing arrow through the full **Forward network**. The list includes each reachable paper once. A third click restores direct links. You can also press Enter on the node to switch views or Escape to clear the selection.
+### 2. Identify the researcher
 
-Louvain groups papers by internal links. The map suggests a topic name for each group from phrases in its titles and keywords. Filters hide empty groups and update the number of visible papers beside each name. Membership and names stay the same as you filter. Papers without links appear together under **Unlinked papers**.
+Enter the name and click **Save researcher**. The app renames the starter workbook to `Mira Chen.xlsx` in this example. An existing named workbook keeps its filename.
 
-## Export an interactive map
+The optional fields have different audiences. **Homepage** and **ORCID** appear as links on the map and in exports. PDF recovery can use the ORCID, Google Scholar profile and up to five websites, one per line. Include your homepage in that list if you want it searched. The Scholar profile and recovery websites stay out of exported maps.
 
-1. In Data visualization, select a palette and **Light** or **Dark** mode, then choose **Export interactive map**. Visitors start with your colors and can change them. All publications are included, even if you have filtered the view. The standalone HTML contains the map, publication metadata, generated BibTeX and internal links. The map header links to the homepage and ORCID saved in the workbook. The Google Scholar URL, PDF recovery websites, original workbook and analysis cache stay private.
-2. Select a PDF option below and download the HTML file or ZIP. Only share documents you have permission to publish.
-3. Extract the ZIP if applicable. Open `research-map.html` in a browser to use the map offline. Keep the bundled `pdfs/` folder beside it. Links to hosted PDFs need an internet connection.
+![Researcher form with Mira Chen’s name, a public homepage and a separate website for PDF recovery.](docs/screenshots/02-researcher.png)
 
-| PDF option | Result |
+### 3. Provide a BibTeX file
+
+Use **Choose BibTeX** to select a `.bib` file. Each entry needs a unique key, a title, a four-digit year, and an author or editor. The app saves `publications.bib` and writes the publication rows to the workbook.
+
+Open **Review publications** to check titles or remove a paper. For later imports, use **Add new BibTeX entries** to keep existing entries and add only entries with new keys. **Replace BibTeX** replaces the list.
+
+![The saved publication list with controls to replace the bibliography, add new entries or remove individual papers.](docs/screenshots/03-bibliography.png)
+
+**You can open Data visualization now.** Continue with steps 4 and 5 to infer citation links from PDFs.
+
+### 4. Provide the PDFs
+
+If you already have PDFs on your computer, use **Import local PDFs**.
+
+1. Select one or more files. The app checks first-page titles and DOIs. It preselects only unique matches.
+2. Review the suggested papers. For uncertain matches, the app lists conflicting matches or up to five close suggestions based on the title, filename and BibTeX key. Pick a candidate or leave **Skip this file** selected. If the right paper is missing, use **Attach or replace individual PDFs**.
+3. Click **Copy and link**. The app copies the selected files into `pdfs/` using the year and paper title, then saves relative paths in the workbook. The originals stay in place.
+
+![Three first-page matches ready for review before Copy and link writes the PDFs to the dataset.](docs/screenshots/04-pdfs.png)
+
+**Show only missing PDFs and uncertain matches** hides linked papers and selected matches. **Copy and link** still includes hidden selections.
+
+Use **Refresh folder** after adding files outside the app. It can also rebuild publication rows when `publications.bib` is newer than the workbook. Keep both files in sync if you edit them outside the app.
+
+<details>
+<summary>Using PDFs already in the folder or finding missing copies online</summary>
+
+The app checks workbook paths and looks for files named after BibTeX keys, such as `pdfs/heat2018.pdf` or `heat2018.pdf`.
+
+**Recover missing PDFs** needs internet access. It checks bibliography links, OpenAlex DOI records, repository pages, saved profiles and websites (including public WordPress media libraries), and arXiv matches by title and author. Some papers may still need a manual attachment.
+
+</details>
+
+### 5. Calculate internal citations
+
+With a **saved researcher name and at least one linked PDF**, click **Calculate internal citations**. The local analyzer reads references in the PDFs and matches titles and DOIs against your publication list. It can miss links when the text is hard to extract or a reference is incomplete.
+
+![Analysis saved 51 citation links from 21 PDFs. Open workbook in visualization is ready.](docs/screenshots/05-citations.png)
+
+Click **Open workbook in visualization** to see the results. On later runs, **Analyze incrementally** reads new or changed PDFs and rechecks cached references against the current list. **Recalculate all citations** reads every available linked PDF again.
+
+<details>
+<summary>What happens when I clear a step?</summary>
+
+| Action | Effect |
 | --- | --- |
-| Map only (default) | One HTML file without PDF links. |
-| Bundle PDFs from the selected folder | A ZIP with the HTML and accessible local files. Use **Choose folder for PDFs** to grant read access. |
-| Bundle PDFs from this server | A ZIP with matching files served by the app at `/pdfs/` or linked through its workspace PDF endpoint. The app skips missing files and reports the number included. Selecting a local folder does not upload it to the server. |
-| Link to a GitHub or web folder | One HTML file with **Open PDF** links. Enter a GitHub repository URL to use the `pdfs/` directory on `main`, or supply an exact folder URL such as `https://github.com/owner/repo/tree/main/pdfs` or `https://example.org/papers/`. This works with just the workbook. |
+| **Clear researcher** | Clears the name, homepage, ORCID, Scholar profile and recovery websites. |
+| **Clear publication list** | Empties `publications.bib` and removes publication rows and citation results. PDF files remain. |
+| **Clear PDF links** | Clears PDF paths and citation results. Files remain on disk. Use **Relink PDFs in folder** to enable matching by key again. |
+| **Clear citation analysis** | Removes citation links and cached references while keeping the publications and PDF links. |
 
-For hosted links, keep the same filenames and any subfolders under `pdfs/`. For example, `pdfs/2025/My Paper.pdf` maps to `https://example.org/papers/2025/My%20Paper.pdf`. GitHub links open the repository file viewer. Use **Test the first PDF** before exporting. Research Atlas builds links locally and does not check the remote files or upload PDFs.
+</details>
+
+## Explore a workbook
+
+**Data visualization** uses the latest imported workbook with publications, including accessible PDFs. **Open workbook** switches the map to a different file without changing the import folder. The next import update switches it back. After reloading the page, select your file or folder again.
+
+**Arrows run from a cited paper to the paper that cites it.** In the example below, the selected 2019 paper cites one earlier paper. Three later papers cite it. Larger nodes and higher rankings reflect more citing papers within this collection. The workbook keeps any total citation counts separately.
+
+![A selected paper on the timeline with one incoming arrow, three outgoing arrows and the corresponding paper lists.](docs/screenshots/paper.png)
+
+- **Trace citations.** Select a node once for direct links. Select it again for the **Forward network**, which follows outgoing arrows and lists each reachable paper once. A third selection restores direct links. Press Enter on a focused node to switch views. Press Escape to clear the selection.
+- **Find papers.** Search by title, author, year, venue, keyword or publication type. Filter by type or the number of citing papers in the portfolio.
+- **Compare layouts.** Enable **Timeline**, **Citation clusters**, or both. Louvain names groups using titles and keywords. Filtering updates visible counts while keeping groups and names stable. Choose **K-means** to set the number of clusters.
+- **Access files.** Use **Download workbook** in the toolbar or **Download BibTeX** on a paper. If you opened just the workbook, click **Choose folder for PDFs** and select the folder containing the workbook. **Download PDF** can also prompt for read access to resolve a saved path. Accessible PDFs have an **Open PDF** button.
+
+## Export a map
+
+Choose a palette and **Light** or **Dark** mode, then click **Export interactive map**. The export includes **all publications**, even when the map is filtered. Visitors can change the colors and explore the map without the app.
+
+![Export dialog with Map only selected, local and server PDF bundles, and a hosted link option.](docs/screenshots/export.png)
+
+| Choose | What you get |
+| --- | --- |
+| **Map only** (default) | `research-map.html` with publication metadata, generated BibTeX and internal links. No PDFs or PDF links. |
+| **Bundle PDFs from the selected folder** | `research-map.zip` with the map and accessible local PDFs. If unavailable, use **Choose folder for PDFs** first. |
+| **Bundle PDFs from this server** | A ZIP with available PDFs served by the app. The dialog reports how many files it included. |
+| **Link to a GitHub or web folder** | HTML with links to PDFs you already host. This works with just the workbook. |
+
+Click **Download HTML** or **Download ZIP**. Extract a ZIP before opening `research-map.html` and keep its `pdfs/` folder beside it. The map works offline. Hosted PDF links need internet access.
+
+The original workbook and analysis cache stay out of the export. Anyone with a PDF bundle can read the included files, so only share PDFs you have permission to publish.
+
+<details>
+<summary>How to link to hosted PDFs</summary>
+
+A GitHub repository URL defaults to `main/pdfs`. For another branch or directory, paste the exact folder URL, such as `https://github.com/owner/repo/tree/main/pdfs`. GitHub links open the file viewer.
+
+You can also use an HTTPS directory. With `https://example.org/papers/` as the base, `pdfs/2025/My Paper.pdf` becomes `https://example.org/papers/2025/My%20Paper.pdf`. Preserve filenames and subfolders. Use **Test the first PDF** before exporting. The app builds links locally without uploading PDFs or checking the remote folder.
+
+</details>
 
 ## Dataset files
 
-| File | Purpose |
-| --- | --- |
-| `<researcher name>.xlsx` | The publication details, PDF paths, researcher identity, and citation results used by the visualizer. |
-| `publications.bib` | The bibliography. Use a unique key, title, year, and author or editor for each entry. |
-| `pdfs/` | The publication PDFs. Keep their paths relative to the workbook so you can move the folder as a unit. |
-| `publication-map.json` | Optional import settings for the map title, subtitle, citation provenance, and K-means labels. |
+To move a dataset to another computer, copy the **whole folder** and select it again. Keep PDF paths relative to the workbook.
 
-The workbook uses these sheets:
+```text
+Urban Research/
+├── Mira Chen.xlsx
+├── publications.bib
+├── pdfs/
+└── publication-map.json   (optional map settings)
+```
+
+The optional `publication-map.json` file can supply a title, subtitle, citation provenance and K-means labels during import.
+
+<details>
+<summary>Workbook sheets and manual edits</summary>
 
 | Sheet | Contents |
 | --- | --- |
-| **Publications** | Required columns for visualization are `bibtex_key`, `title`, `authors`, `year`, and `publication_type`. Other columns can hold the venue, DOI, BibTeX entry, page count, total citations, keywords, abstract, and PDF path. |
-| **Citation links** | `citing_key` and `cited_key` record which publication cites which. The map draws each arrow from the cited paper to the citing paper. |
-| **Profile** | The researcher name, `homepage`, `orcid`, `scholar_url`, `websites` and optional display settings. |
-| **PDF analysis** | A hidden sheet with file hashes and extracted references for incremental analysis. |
+| **Instructions** | Editing guidance for workbooks created by the app. |
+| **Publications** | Visualization requires `bibtex_key`, `title`, `authors`, `year` and `publication_type`. Optional fields include venue, DOI, PDF path, page count, total citations, keywords, abstract and BibTeX. |
+| **Citation links** | Each row identifies the paper making the citation (`citing_key`) and the paper it cites (`cited_key`). |
+| **Profile** | Researcher details, recovery settings and map settings. |
+| **PDF analysis** | Hidden sheet with PDF hashes and extracted references for incremental analysis, when available. |
+| **Cluster labels** | Optional K-means labels by cluster count. |
 
-Older workbooks that lack titles or authors can be prepared in **Data import** alongside their BibTeX file.
+Keep sheet names and column headers intact. If you edit publication rows manually, keep the corresponding entries in `publications.bib` in sync. For older workbooks with missing titles or authors, use **Data import** and explicitly select the bibliography in step 3.
+
+</details>
 
 ## Development checks
 
@@ -93,6 +188,8 @@ pnpm build
 - `apps/server` provides the local API, profile storage, and analysis endpoint.
 - `packages/schema` holds shared types and validation.
 - `tools/publication-map` contains the Python analyzer.
+
+The legacy workspace API stores its profile in `~/.research-atlas/workspace.json` by default. Override it with `DATA_DIR` or `WORKSPACE_FILE`. Data import reads and saves researcher details in the selected workbook.
 
 ## License
 
