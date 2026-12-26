@@ -93,3 +93,7 @@ pnpm build
 - `apps/server` provides the local API, profile storage, and analysis endpoint.
 - `packages/schema` holds shared types and validation.
 - `tools/publication-map` contains the Python analyzer.
+
+## License
+
+Research Atlas is licensed under the [MIT License](LICENSE).

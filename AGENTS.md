@@ -164,8 +164,8 @@ there rather than copying `node_modules` or local stores.
 - The server defaults to loopback. `READ_ONLY=1` or a non-loopback `HOST` enables
   read-only mode; the UI reads import availability from `/api/health`. Preserve
   server-side restrictions as well as hiding the import tab.
-- `PUBLIC_DIR` selects static frontend assets. `Dockerfile` and `fly.toml` define
-  hosted deployment; the runtime image is for visualization, not local analysis.
+- `PUBLIC_DIR` selects static frontend assets. The `Dockerfile` builds a
+  runtime image for read-only visualization.
 - Analysis stages uploads in a temporary directory, validates relative paths,
   invokes Python with cancellation/timeout support, and cleans temporary files.
   Stream analyzer warnings and retain only a bounded diagnostic tail so PDF font warnings cannot exhaust the process output buffer.
