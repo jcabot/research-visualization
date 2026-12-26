@@ -2,7 +2,7 @@
 
 Turn one researcher’s BibTeX bibliography into an interactive publication map. Add PDFs to see which papers cite each other, follow a line of research through time, and share the result as an HTML file that opens offline.
 
-**[Example: Explore Cabot’s publication map](https://jcabot.github.io/my-research-papers/)** · [Run locally](#run-locally) · [Import publications](#import-publications) · [Explore a workbook](#explore-a-workbook) · [Export a map](#export-a-map)
+**[Example: Online Cabot’s publication map](https://jcabot.github.io/my-research-papers/)** · [Run locally](#run-locally) · [Import publications](#import-publications) · [Explore a workbook](#explore-a-workbook) · [Export a map](#export-a-map)
 
 ![Research Atlas groups 21 sample publications into urban heat, green space and bicycle research, with 51 citation links.](docs/screenshots/map.png)
 
